@@ -1,4 +1,5 @@
-// Page d'action (parcours v3) : ouverte depuis un lien reçu par e-mail, https://atomes.studio/action/#t=<jeton>.
+// Page d'action (parcours v3) : ouverte depuis un lien reçu par e-mail, https://atomes.studio/action/#t=<jeton>, ou,
+// pour signer, depuis le bouton « Lire et signer mon devis » de l'espace client (même lien, 29 octobre 2026).
 // Trois modes, fixés par le jeton : signer (devis), valider (documents), renoncer (rétractation d'un particulier, pour
 // les anciens liens seulement : la fonction n'en crée plus ; le lien « Renoncer au contrat ici » du pied de page mène
 // au formulaire public, renoncer/).
@@ -283,8 +284,9 @@
     // Particulier : la case vient de la fonction (texte enregistré avec la signature) ; sans elle, pas de signature
     // possible.
     if (particulier && !t.case) { bloc.appendChild(texte(ECHEC)); return; }
+    // Prix rappelé avant la commande : la totalité du devis, à régler par virement, sans libellé (29 octobre 2026)
     const montant = el('p', 'montant');
-    montant.appendChild(el('span', '', 'À régler par virement' + (devis.montant_libelle ? ' · ' + devis.montant_libelle : '')));
+    montant.appendChild(el('span', '', 'À régler par virement'));
     montant.appendChild(el('strong', '', euros(devis.montant_cents)));
     bloc.appendChild(montant);
     if (devis.envoye_le || devis.nom) bloc.appendChild(el('p', 'doc-meta', [devis.envoye_le ? 'Envoyé le ' + fmtDate(devis.envoye_le) : '', devis.nom].filter(Boolean).join(' · ')));
@@ -474,16 +476,27 @@
         'Dossier N° : …', 'Devis signé le : …', 'Nom du consommateur : …', 'Adresse du consommateur : …',
         'Signature du consommateur (uniquement en cas de notification du présent formulaire sur papier) : …', 'Date : …']
     };
+    // Dates des étapes. Signer : celles de la démo de l'espace client (dossier/?demo=signature, dont le bouton
+    // « Lire et signer mon devis » ouvre cette démo) : demande reçue il y a 12 jours, traitement fait il y a 8, devis
+    // envoyé il y a 6 ; une fois signé, signature faite et paiement en cours à l'heure de la signature. Valider et
+    // renoncer : étapes faites à partir d'il y a 12 jours, un jour de plus à chaque étape ; étape en cours depuis la
+    // veille.
+    const envoyeLe = mode === 'signer' ? now - 6 * jour : now - jour;
+    const quand = (i, faite) => {
+      if (mode !== 'signer') return faite ? now - (12 - i) * jour : now - jour;
+      if (i < 3) return now - [12, 8, 6][i] * jour;
+      return d.signe ? Date.parse(d.signe.le) : envoyeLe;
+    };
     const timeline = () => {
       const o = MODELE.findIndex((m) => m[0] === courante);
       return MODELE.map((m, i) => {
         const fait = i < o || (i === o && m[0] === 'clos');
-        return { cle: m[0], libelle: m[1], statut: fait ? 'fait' : i === o ? 'en_cours' : 'a_venir', fait_le: fait ? iso(now - (12 - i) * jour) : null, debut_le: i === o ? iso(now - jour) : null, courante: i === o };
+        return { cle: m[0], libelle: m[1], statut: fait ? 'fait' : i === o ? 'en_cours' : 'a_venir', fait_le: fait ? iso(quand(i, true)) : null, debut_le: i === o ? iso(quand(i, false)) : null, courante: i === o };
       });
     };
     const infos = () => {
       const r = { ok: true, mode, dossier: { id: '261003091422', type: 'Extension', commune: 'Hyères', prenom: 'Jean', particulier: !pro }, timeline: timeline() };
-      if (mode === 'signer') Object.assign(r, { devis: { nom: 'devis-261003091422-261008101500.pdf', url: '#', empreinte: 'demo', montant_cents: 72000, montant_libelle: 'Acompte de 40 %', envoye_le: iso(now - jour) }, signe: d.signe, textes: { case: TEXTES.case, bouton: TEXTES.bouton, cgv: TEXTES.cgv } });
+      if (mode === 'signer') Object.assign(r, { devis: { nom: 'devis-261003091422-261008101500.pdf', url: '#', empreinte: 'demo', montant_cents: 180000, envoye_le: iso(envoyeLe) }, signe: d.signe, textes: { case: TEXTES.case, bouton: TEXTES.bouton, cgv: TEXTES.cgv } });
       if (mode === 'valider') Object.assign(r, { documents: [{ nom: 'Plans-et-perspective-261003091422.pdf', url: '#', taille: 3145728, date: iso(now - jour) }, { nom: 'Notice-descriptive-261003091422.pdf', url: '#', taille: 284000, date: iso(now - jour) }], valide_le: d.valide_le });
       if (mode === 'renoncer') Object.assign(r, { signe_le: signeLe, date_limite: limite, retracte_le: d.retracte_le, expire: false, textes: { formulaire: TEXTES.formulaire } });
       return r;

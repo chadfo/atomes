@@ -1,15 +1,17 @@
 // Espace client (parcours v3, discussion du 20 octobre 2026). Connexion sans mot de passe (code reçu par e-mail), liste
-// des dossiers, timeline numérotée et datée avec, sous l'étape en cours, une information en lecture seule (devis envoyé,
-// virement attendu, documents à valider, rétractation), discussion avec l'agence, documents de l'agence et du client
-// (bucket privé « dossiers »), récapitulatif de la demande.
+// des dossiers, timeline numérotée et datée avec, sous l'étape en cours, une information (devis à signer, avec le
+// bouton « Lire et signer mon devis », virement attendu, documents à valider, rétractation), discussion avec l'agence,
+// documents de l'agence et du client (bucket privé « dossiers »), récapitulatif de la demande.
 // Discussion : messages des deux côtés (e-mails du client rangés par le moteur de l'agence, messages écrits ici,
 // messages de l'agence) et étapes clés du dossier (table evenements), du plus ancien au plus récent ; dossier ouvert
 // relu toutes les 30 s (onglet visible) et au retour sur l'onglet. Le client y écrit, avec photos et PDF aux limites du
 // formulaire de devis : envoi multipart à l'action « message_client » de la fonction « espace », qui range les pièces
 // dans <id>/client/ (jamais d'écriture directe en base ni dans Storage). Brouillon par dossier, en mémoire seulement.
-// Le reste se fait hors d'ici : le client signe le devis et valide ses documents depuis les liens reçus par e-mail
-// (page action/), paie par virement (coordonnées bancaires : action « infos_espace » de la fonction « espace »,
-// config.js : espaceUrl). Le lien légal « Renoncer au contrat ici », dans le pied de page de toutes les vues, mène au
+// Le reste se fait hors d'ici : le client signe le devis sur la page d'action (action/), depuis le lien reçu par e-mail
+// ou depuis le bouton « Lire et signer mon devis » de l'étape « Validation de votre devis » (même lien, 29 octobre 2026),
+// valide ses documents depuis le lien reçu par e-mail, paie la totalité du devis par virement (lien de signature et
+// coordonnées bancaires : action « infos_espace » de la fonction « espace », config.js : espaceUrl ; montant sans
+// libellé). Le lien légal « Renoncer au contrat ici », dans le pied de page de toutes les vues, mène au
 // formulaire public de rétractation (renoncer/) ; la fiche ne parle plus de rétractation, sauf pour une rétractation
 // reçue (« Vous avez renoncé au contrat le … », sous l'étape en cours).
 // Impression (conditions générales, article 18 : la discussion s'imprime ou s'enregistre en PDF) : fil entier montré
@@ -24,7 +26,7 @@
 // messages de l'agence (agence/discussion/).
 // Mode démo sans backend : dossier/?demo, ou ?demo=signature, paiement, production, validation, suivi, clos (étape de
 // départ), ou ?demo=retracte (rétractation reçue pendant le paiement) ; la discussion s'y écrit dans les données de la
-// démo.
+// démo ; ?demo=signature : bouton de signature vers la démo de la page de signature (action/?demo=signer).
 (() => {
   const cfg = window.ATOMES_CONFIG || {};
   const params = new URLSearchParams(location.search);
@@ -130,7 +132,7 @@
           .map((o) => ({ nom: o.name, chemin: id + '/' + dossier + '/' + o.name, taille: (o.metadata && o.metadata.size) || 0, date: o.created_at }))),
       // Lien signé de téléchargement (10 minutes)
       lien: (chemin, nom) => sb.storage.from('dossiers').createSignedUrl(chemin, 600, { download: nom }).then(ok).then((d) => d.signedUrl),
-      // Coordonnées de virement : action « infos_espace » (lecture seule).
+      // Coordonnées de virement et lien de signature : action « infos_espace » (lecture seule).
       infosEspace: async (projet) => {
         const r = await fetch(urlEspace, {
           method: 'POST',
@@ -252,9 +254,9 @@
       avance('devis', now - 8 * j);
     }
     if (etapesDemo.includes('signature')) {
-      Object.assign(projet, { devis_chemin: DEVIS, devis_envoye_le: iso(now - 6 * j), montant_cents: 72000, montant_libelle: 'Acompte de 40 %' });
+      Object.assign(projet, { devis_chemin: DEVIS, devis_envoye_le: iso(now - 6 * j), montant_cents: 180000, montant_libelle: null });
       docs.agence.push({ nom: DEVIS.split('/').pop(), chemin: DEVIS, taille: 184320, date: iso(now - 6 * j) });
-      etapeCle('devis_envoye', now - 6 * j, { montant_cents: 72000, montant_libelle: 'Acompte de 40 %' });
+      etapeCle('devis_envoye', now - 6 * j, { montant_cents: 180000, montant_libelle: null });
       avance('signature', now - 6 * j);
     }
     if (etapesDemo.includes('paiement')) {
@@ -298,10 +300,12 @@
       texteComplet: (id) => new Promise((res) => setTimeout(() => res(complets.get(id) || (projet.messages.find((m) => m.id === id) || {}).texte || ''), 200)),
       lister: (_id, dossier) => Promise.resolve(docs[dossier].slice()),
       lien: () => Promise.resolve('#'),
+      // Lien de signature de la démo : la démo de la page de signature (particulier)
       infosEspace: () => new Promise((res) => setTimeout(() => res({
         ok: true,
         virement: projet.etape === 'paiement' && projet.montant_cents && !projet.paye_le
-          ? { titulaire: 'Atomes studio (démo)', iban: 'FR76 XXXX XXXX XXXX XXXX XXXX XXX', bic: 'XXXXXXXXXXX', reference: ID } : null
+          ? { titulaire: 'Atomes studio (démo)', iban: 'FR76 XXXX XXXX XXXX XXXX XXXX XXX', bic: 'XXXXXXXXXXX', reference: ID } : null,
+        signature: projet.etape === 'signature' && projet.devis_chemin && !projet.signe_le && !projet.retracte_le ? { lien: '../action/?demo=signer' } : null
       }), 150)),
       envoyerMessage: (_projet, cle, texte, fichiers) => new Promise((res) => setTimeout(() => {
         if (envois.has(cle)) { res({ deja: true, message: copie(projet.messages.find((m) => m.id === envois.get(cle))) }); return; }
@@ -569,9 +573,13 @@
   let courant = null;
   let utilisateurCharge = null;   // compte connecté (identifiant ; e-mail en démo)
   let infos = {};                 // réponses « infos_espace » par dossier, oubliées à chaque lecture des dossiers
+  // Dernière réponse « infos_espace » reçue par dossier, avec le devis concerné (devis_envoye_le) : la timeline redessinée
+  // après une étape clé garde le bouton de signature en attendant la réponse suivante.
+  let lues = {};
+  let signerAFocaliser = false;   // bouton de signature focalisé, perdu au redessin : rendu au bouton redessiné (blocSignature)
   // Oubli des données affichées (déconnexion)
   const oublier = () => {
-    dossiers = []; courant = null; infos = {};
+    dossiers = []; courant = null; infos = {}; lues = {}; signerAFocaliser = false;
     ['[data-dossiers]', '[data-timeline]', '[data-discussion]', '[data-recap]', '[data-docs-agence]', '[data-docs-client]', '[data-d-num]', '[data-d-titre]', '[data-d-sous]']
       .forEach((sel) => { const n = $(sel); if (n) n.textContent = ''; });
     oublierDiscussion();
@@ -582,8 +590,8 @@
   // Compte agence ouvert sur l'espace client (même navigateur) : ni infos_espace ni message (la fonction réserve ces
   // actions au client du dossier).
   const compteAgence = (d) => !demo && d.client_id !== utilisateurCharge;
-  // Le client a quelque chose à faire (depuis un lien reçu ou par virement) : devis à signer, virement, documents à
-  // valider (à cette étape, une validation précédente ne compte plus : nouvelle demande).
+  // Le client a quelque chose à faire (depuis un lien reçu, le bouton de signature ou par virement) : devis à signer,
+  // virement, documents à valider (à cette étape, une validation précédente ne compte plus : nouvelle demande).
   const actionAttendue = (d) => {
     if (d.retracte_le) return false;
     const e = etapeCourante(d);
@@ -633,7 +641,7 @@
     $('[data-d-num]').textContent = 'DOSSIER N° ' + d.id;
     $('[data-d-titre]').textContent = d.type + ' · ' + d.commune;
     $('[data-d-sous]').textContent = 'Demande du ' + fmtDate(d.cree_le) + (d.documents && d.documents.length ? ' · ' + d.documents.join(', ') : '');
-    rendreTimeline(d);
+    rendreTimeline(d, meme);
     rendreDiscussion(d, meme);
     rendreRecap(d);
     montrer('dossier');
@@ -657,8 +665,13 @@
   });
 
   // ---------- Timeline : étapes visibles (sans l'option de suivi, les étapes 8 à 10 sont masquées) ----------
-  const rendreTimeline = (d) => {
+  // Même dossier redessiné (meme : étape clé nouvelle à la relecture) pendant que le bouton de signature a le focus : le
+  // focus passe au bouton redessiné ; sans bouton pour l'instant (devis remplacé, réponse attendue), au bouton que
+  // dessinera la réponse, si le focus n'est pas allé ailleurs entre-temps.
+  const rendreTimeline = (d, meme) => {
     const ol = $('[data-timeline]');
+    const actif = document.activeElement;
+    const focusSigner = !!meme && !!actif && ol.contains(actif) && actif.hasAttribute('data-signer');
     ol.textContent = '';
     const visibles = (d.etapes || []).filter((e) => !e.optionnelle || d.suivi_administratif).sort((a, b) => a.ordre - b.ordre);
     visibles.forEach((e, i) => {
@@ -686,6 +699,9 @@
       if (info) li.appendChild(info);
       ol.appendChild(li);
     });
+    const bouton = $('[data-signer]', ol);
+    if (focusSigner && bouton) bouton.focus({ preventScroll: true });
+    signerAFocaliser = focusSigner && !bouton && !!$('[data-signature]', ol);
   };
 
   // Rappel sous une étape terminée
@@ -696,14 +712,15 @@
     return '';
   };
 
-  const ligneMontant = (libelle, d) => {
+  // Montant à régler : la totalité du devis, sans libellé (29 octobre 2026)
+  const ligneMontant = (d) => {
     const n = el('p', 'montant');
-    n.appendChild(el('span', '', libelle + (d.montant_libelle ? ' · ' + d.montant_libelle : '')));
+    n.appendChild(el('span', '', 'À régler par virement'));
     n.appendChild(el('strong', '', euros(d.montant_cents)));
     return n;
   };
 
-  // Information en lecture seule sous l'étape en cours
+  // Information sous l'étape en cours (lecture seule, sauf le bouton « Lire et signer mon devis »)
   const infoEtape = (d, e) => {
     const box = el('div', 'info-etape');
     if (d.retracte_le) {
@@ -718,17 +735,56 @@
     return box.childNodes.length ? box : null;
   };
 
+  // Devis envoyé, à signer : plus de montant à cette étape (il figure sur la page de signature et dans le devis) ;
+  // phrase de l'e-mail, puis bouton de signature à l'arrivée de « infos_espace » (blocSignature, zone data-signature).
   const infoSignature = (box, d) => {
     if (!d.devis_chemin) { box.appendChild(el('p', '', 'Votre devis sera bientôt disponible.')); return; }
     if (d.signe_le) { box.appendChild(el('p', '', 'Devis signé le ' + fmtDate(d.signe_le) + '. Merci.')); return; }
-    box.appendChild(el('p', '', 'Votre devis vous a été envoyé par e-mail' + (d.devis_envoye_le ? ' le ' + fmtDate(d.devis_envoye_le) : '') + ' : signez-le depuis le lien reçu.'));
-    if (d.montant_cents) box.appendChild(ligneMontant('À régler par virement', d));
+    box.setAttribute('data-signature', '');
+    blocSignature(box, d, connue(d));
+  };
+
+  // Lien renvoyé par la fonction (lien de signature) : accepté en http(s) seulement.
+  const lienSur = (u) => {
+    if (typeof u !== 'string' || !u) return false;
+    try { return /^https?:$/.test(new URL(u, location.href).protocol); } catch (ex) { return false; }
+  };
+  // Dernière réponse « infos_espace » reçue pour ce dossier et ce devis (undefined sinon)
+  const connue = (d) => { const x = lues[d.id]; return x && x.devis === d.devis_envoye_le ? x.r : undefined; };
+  // r : réponse « infos_espace » (undefined : pas encore arrivée ; echec ; agence : compte agence, qui ne reçoit pas le
+  // lien). signature.lien : « Votre devis vous a été envoyé par e-mail le … », puis le bouton « Lire et signer mon devis »
+  // (même onglet), vers le lien de l'e-mail « Votre devis est prêt » ; signature.expire : lien expiré, nouveau lien à
+  // demander dans la discussion ; sinon la phrase de l'e-mail. Même lien déjà affiché : rien n'est redessiné (focus
+  // gardé) ; bouton redessiné : le focus le suit s'il était sur l'ancien (ou perdu au redessin de la timeline).
+  const blocSignature = (box, d, r) => {
+    const s = r && r.signature;
+    const lien = s && lienSur(s.lien) ? s.lien : '';
+    const avant = $('[data-signer]', box);
+    if (lien && avant && avant.getAttribute('href') === lien) return;
+    const focus = (!!avant && document.activeElement === avant) || (signerAFocaliser && document.activeElement === document.body);
+    const envoye = 'Votre devis vous a été envoyé par e-mail' + (d.devis_envoye_le ? ' le ' + fmtDate(d.devis_envoye_le) : '');
+    box.textContent = '';
+    if (lien) {
+      box.appendChild(el('p', '', envoye + '.'));
+      const a = el('a', 'btn', 'Lire et signer mon devis');
+      a.href = lien;
+      a.setAttribute('data-signer', '');
+      const p = el('p');
+      p.appendChild(a);
+      box.appendChild(p);
+      if (focus && box.isConnected) a.focus({ preventScroll: true });
+    } else if (s && s.expire === true) {
+      box.appendChild(el('p', '', envoye + '. Le lien de signature a expiré : écrivez-nous dans la discussion pour en recevoir un nouveau.'));
+    } else {
+      box.appendChild(el('p', '', envoye + ' : signez-le depuis le lien reçu.'));
+      if (r && r.agence) box.appendChild(el('p', '', 'Compte agence : le bouton de signature s’affiche pour le client du dossier.'));
+    }
   };
 
   const infoPaiement = (box, d) => {
     if (d.paye_le) { box.appendChild(el('p', '', 'Paiement reçu le ' + fmtDate(d.paye_le) + '. Merci.')); return; }
     if (!d.montant_cents) { box.appendChild(el('p', '', 'Le montant à régler vous sera communiqué prochainement.')); return; }
-    box.appendChild(ligneMontant('À régler par virement', d));
+    box.appendChild(ligneMontant(d));
     const zone = el('div', 'info-virement');
     zone.setAttribute('data-virement', '');
     blocVirement(zone, d, undefined);   // référence d'abord ; coordonnées bancaires à l'arrivée de « infos_espace »
@@ -760,19 +816,32 @@
     box.appendChild(el('p', '', 'Vos documents vous ont été envoyés par e-mail' + (e.debut_le ? ' le ' + fmtDate(e.debut_le) : '') + ' : validez-les depuis le lien reçu, ou écrivez-nous dans la discussion pour demander une modification.'));
   };
 
-  // Lecture « infos_espace » quand elle sert : virement attendu. Compte agence ouvert sur l'espace client (même
-  // navigateur) : rien n'est demandé (la fonction réserve ces informations au client).
-  const besoinInfos = (d) => !d.retracte_le && d.etape === 'paiement' && !!d.montant_cents && !d.paye_le;
+  // Lecture « infos_espace » quand elle sert : devis à signer (lien de signature) ou virement attendu, une fois par
+  // lecture des dossiers. Compte agence ouvert sur l'espace client (même navigateur) : rien n'est demandé (la fonction
+  // réserve ces informations au client). Réponse appliquée au dossier affiché seulement, et gardée pour son devis
+  // (lues) ; celle d'une lecture dépassée (dossier relu depuis, avec un autre devis ou une autre étape) est ignorée.
+  const besoinInfos = (d) => !d.retracte_le && ((d.etape === 'signature' && !!d.devis_chemin && !d.signe_le)
+    || (d.etape === 'paiement' && !!d.montant_cents && !d.paye_le));
   const appliquer = (d, r) => {
     const zone = $('[data-virement]');
     if (zone) blocVirement(zone, d, r);
+    const signature = $('[data-signature]');
+    if (signature) blocSignature(signature, d, r);
+    signerAFocaliser = false;
   };
   const completer = (d) => {
     if (!besoinInfos(d)) return;
     if (compteAgence(d)) { appliquer(d, { agence: true }); return; }
-    const id = d.id;
+    const id = d.id, devis = d.devis_envoye_le, etape = d.etape, pour = utilisateurCharge;
     if (!infos[id]) infos[id] = api.infosEspace(id).catch(() => ({ echec: true }));
-    infos[id].then((r) => { if (utilisateurCharge && courant && courant.id === id) appliquer(courant, r); });
+    infos[id].then((r) => {
+      if (!utilisateurCharge || utilisateurCharge !== pour) return;
+      // Réponse d'une lecture dépassée (nouveau devis, devis signé entre-temps : dossier relu depuis) : ignorée
+      const actuel = dossiers.find((x) => x.id === id);
+      if (!actuel || actuel.devis_envoye_le !== devis || actuel.etape !== etape) return;
+      if (!r.echec) lues[id] = { devis, r };
+      if (courant && courant.id === id) appliquer(courant, r);
+    });
   };
 
   // ---------- Discussion : fil (messages et étapes clés) ----------

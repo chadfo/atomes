@@ -187,10 +187,10 @@ libellé français (voir `champs()`), plus `_template=table`, `_captcha=false`.
 GitHub Pages fait garder chaque fichier 10 minutes par les navigateurs. Quand une page change de structure et
 que son script ou la feuille de style changent avec elle, versionner leur adresse dans la page
 (`site.css?v=4`, `dossier.js?v=6`…) et augmenter le numéro à la modification suivante du même genre : sinon,
-pendant ces 10 minutes, un visiteur peut recevoir la nouvelle page avec l'ancien script. Versions en cours depuis la
-rétractation par le formulaire public (22 octobre 2026) : `site.css?v=5` (espace client, espace agence, page
-d'action, formulaire de rétractation ; contact et devis, inchangés, gardent `?v=4`), `dossier.js?v=7`,
-`admin.js?v=8`, `action.js?v=5`, `renoncer.js?v=1`, `contact.js?v=2` ; accueil, projets et à propos sans numéro.
+pendant ces 10 minutes, un visiteur peut recevoir la nouvelle page avec l'ancien script. Versions en cours depuis le
+paiement de la totalité et la signature depuis l'espace client (29 octobre 2026) : `site.css?v=6` sur toutes les
+pages (contact et devis étaient restés en `?v=4` ; accueil, projets et à propos n'avaient pas de numéro),
+`dossier.js?v=8`, `admin.js?v=9`, `action.js?v=6`, `renoncer.js?v=1`, `contact.js?v=2`.
 Le numéro ne protège que dans ce sens : GitHub Pages ignore `?v=` et sert toujours le fichier à jour. Une ancienne
 page encore en cache qui redemande son script reçoit donc le nouveau (visiteur qui a rechargé la page peu avant la
 publication) et peut rester sur « Chargement… » jusqu'à un rechargement.
@@ -212,7 +212,9 @@ Mise en place détaillée dans **SETUP-ESPACE-CLIENT.md**. Résumé :
 avec la timeline de son dossier. Le client répond aux e-mails (sa réponse et ses pièces jointes s'ajoutent au
 dossier), signe le devis et valide ses documents sur la page d'action ouverte par un lien reçu par e-mail, et paie
 par virement, avec le numéro de dossier pour référence. Pas de Yousign ni de Stripe. L'espace client (en
-consultation seule jusqu'à la discussion) ne sert toujours ni à signer, ni à payer, ni à valider.
+consultation seule jusqu'à la discussion) ne sert ni à payer ni à valider ; depuis le 29 octobre 2026 (décisions de
+Simon), il mène à la page de signature par un bouton « Lire et signer mon devis » (le même lien que l'e-mail), et le
+client paie la totalité du devis : montant sans libellé partout.
 
 **Discussion (20 octobre 2026, décisions de Simon).** Chaque dossier a une discussion, la même dans l'espace agence
 et dans l'espace client, du plus ancien au plus récent, façon messagerie : e-mails du client rangés par le moteur,
@@ -298,7 +300,8 @@ durable), fait 15 Mo au plus.
     « client lit son dossier ».
   - Table `evenements` (étapes clés) : `projet_id`, `type` (`demande_recue`, `devis_envoye`, `devis_signe`,
     `paiement_recu`, `documents_prets`, `documents_valides`, `retractation`, `dossier_clos`), `le`, `details`
-    (`{ montant_cents, montant_libelle }` pour un devis envoyé, `{}` sinon), unique par dossier, type et date. Mêmes
+    (`{ montant_cents, montant_libelle }` pour un devis envoyé, `montant_libelle` nul depuis le 29 octobre 2026, `{}`
+    sinon), unique par dossier, type et date. Mêmes
     droits avant et après le 30 octobre 2026 : tout retiré à `public`, `anon` et `authenticated`, lecture à
     `authenticated` (politique « client lit ses evenements » : l'agence tout, le client ses dossiers), tout au rôle
     service. Notées par le déclencheur `trg_evenements` (fonction `noter_evenements`, `security definer`,
@@ -327,7 +330,10 @@ durable), fait 15 Mo au plus.
   `message_client` seulement en `multipart/form-data` (voir plus bas). Jamais le même nom d'action côté client et
   côté agence. Cinq entrées :
   - actions de l'agence, avec sa session : `devis` (PDF de 15 Mo au plus, toujours joint à l'e-mail : au-delà, 413
-    sans rien écrire ni envoyer, et la page retire le fichier déposé ; lien de signature), `etape` (lien de
+    sans rien écrire ni envoyer, et la page retire le fichier déposé ; `{ chemin, montant }` : montant du devis,
+    payé en entier, sans libellé depuis le 29 octobre 2026 (`libelle`, qu'enverrait une ancienne page, est ignoré ;
+    `montant_libelle` écrit nul) ; lien de signature, valable 30 jours après `devis_envoye_le`, la même date servant
+    aux deux : l'espace client en tire le même lien, au caractère près), `etape` (lien de
     validation à l'étape « Validation de vos documents »), `option`, `paye` (« Virement reçu »), `message_agence`
     (message de la discussion, envoyé au client par e-mail), `renvoyer_message` (e-mail d'un message de l'agence qui
     n'est pas parti), `messages_lus` (messages du client affichés à l'agence), `rattacher` et `supprimer_message`
@@ -340,8 +346,11 @@ durable), fait 15 Mo au plus.
   - action publique `renoncer_formulaire` (formulaire de rétractation, page `renoncer/` ; voir « Rétractation »
     plus bas), sans session ni jeton, traitée avant eux ;
   - actions du client, avec sa session (compte agence : 403 explicite ; autre compte : 404, comme un dossier
-    inexistant) : `infos_espace`, en lecture seule (coordonnées du virement), et `message_client` (message de la
-    discussion, avec pièces jointes) ;
+    inexistant) : `infos_espace`, en lecture seule : `virement` (coordonnées du virement) et `signature` (29 octobre
+    2026 : `{ lien }` à l'étape `signature`, devis envoyé, non signé, non rétracté, avec `JETON_SECRET` : le lien de
+    l'e-mail « Votre devis est prêt », au caractère près pour un devis envoyé depuis cette version (avant : expiration
+    plus tôt d'une seconde environ, même devis, sans conséquence) ; `{ expire: true }` plus de 30 jours après l'envoi
+    du devis ; `null` sinon ; jamais journalisé), et `message_client` (message de la discussion, avec pièces jointes) ;
   - webhook Resend `email.received`, **inactif depuis le 20 octobre 2026** : la réception par Resend (anciennes
     adresses de réponse des dossiers, sous-domaine `r.atomes.studio`) a été retirée, et ses secrets
     `REPONSES_DOMAINE`, `RESEND_WEBHOOK_SECRET` et `RESEND_RECEPTION_KEY` supprimés. Sans `RESEND_WEBHOOK_SECRET`,
@@ -463,9 +472,12 @@ durable), fait 15 Mo au plus.
   via FormSubmit comme avant ; rempli = fonction « demande », FormSubmit en secours si elle ne répond pas.
 - `site/dossier/` + `assets/js/dossier.js` : espace client. Connexion sans mot de passe, par code reçu par
   e-mail (voir « Connexion par code » plus bas), liste des dossiers, timeline numérotée et datée (« Depuis le … »
-  pour l'étape en cours), sous l'étape en cours une information (devis à signer depuis le lien reçu, montant,
-  référence et coordonnées du virement, documents à valider depuis le lien reçu ou modification à demander dans la
-  discussion, rétractation reçue), discussion, documents de l'agence et du client, récapitulatif de la demande. Dates
+  pour l'étape en cours), sous l'étape en cours une information (devis à signer : bouton « Lire et signer mon devis »
+  vers le lien de signature renvoyé par `infos_espace`, en http(s) seulement, même onglet ; en attendant la réponse,
+  en cas d'échec, sans lien ou pour un compte agence, la phrase de l'e-mail ; lien expiré : nouveau lien à demander
+  dans la discussion ; plus de montant à cette étape. Paiement : montant seul (la totalité du devis), référence et
+  coordonnées du virement ; documents à valider depuis le lien reçu ou modification à demander dans la discussion ;
+  rétractation reçue), discussion, documents de l'agence et du client, récapitulatif de la demande. Dates
   à l'heure de Paris, « 1er » comme dans les e-mails (« 1er octobre 2026 à 09:05 »).
   - Lecture : `*, etapes(*), messages(id, recu_le, auteur, origine, texte, pieces, verifie), evenements(type, le,
     details)` ; avant la migration 0006 (PGRST200 ou 42703), ancienne lecture, chaque message traité comme un
@@ -476,8 +488,11 @@ durable), fait 15 Mo au plus.
     texte et avant les pièces (même ordre que l'espace agence). Dossier ouvert relu toutes les 30 s (onglet visible)
     et au retour sur l'onglet (messages et étapes clés) ; le fil est mis à jour par élément (`data-id`), sans perdre
     la saisie ni le défilement. Une étape clé nouvelle (devis envoyé, paiement reçu…) fait relire le dossier entier :
-    timeline, information sous l'étape, documents et coordonnées de virement à jour ; fil, fenêtre, brouillon et focus
-    gardés. Sans ancrage de défilement natif (Safari), la page garde à sa place le champ qui a le focus, sinon le
+    timeline, information sous l'étape, documents, coordonnées de virement et lien de signature à jour ; fil, fenêtre,
+    brouillon et focus gardés (bouton de signature focalisé : redessiné aussitôt avec la dernière réponse de
+    « infos_espace » pour le même devis, il garde le focus ; nouveau devis : le focus passe au nouveau bouton à
+    l'arrivée de la réponse ; réponse d'une lecture précédente, arrivée après une relecture qui a changé le devis ou
+    l'étape : ignorée). Sans ancrage de défilement natif (Safari), la page garde à sa place le champ qui a le focus, sinon le
     premier élément visible resté en place (fil, composeur, blocs suivants) : même règle dans l'espace agence. Une
     réponse arrivée après une déconnexion n'écrit rien dans la page.
   - Composeur : texte (compteur au-delà de 4 500 caractères, 5 000 au plus), photos et PDF (10 fichiers, 10 Mo en
@@ -540,14 +555,18 @@ durable), fait 15 Mo au plus.
 - `site/action/` + `assets/js/action.js` : page d'action, ouverte par les liens des e-mails, sans connexion ni
   supabase-js (`fetch` vers la fonction `espace`, avec le jeton). Trois modes : signer le devis, valider les
   documents, et renoncer au contrat pour les anciens liens de rétractation (formulaire et formulaire type ; aucun
-  n'est plus envoyé). Signature : case de démarrage anticipé (particulier), nom, puis, juste au-dessus du bouton et
+  n'est plus envoyé). Le mode signer s'ouvre aussi depuis le bouton « Lire et signer mon devis » de l'espace client
+  (même lien). Prix rappelé : « À régler par virement » et le montant seul (sans libellé depuis le 29 octobre 2026 ;
+  un `montant_libelle` renvoyé par l'ancienne fonction est ignoré). Signature : case de démarrage anticipé
+  (particulier), nom, puis, juste au-dessus du bouton et
   pour tous les clients, « En signant, vous acceptez nos conditions générales, jointes au devis. » (`textes.cgv` de
   la fonction ; la page garde une copie de secours de cette phrase et du bouton) ; ni information sur la
   rétractation ni formulaire type (dans les conditions générales du devis), ni lien de rétractation après la
   signature. Pied de page : « Renoncer au contrat ici », vers `renoncer/`. Le jeton est lu dans le fragment puis
   effacé de la barre d'adresse ; rien ne se fait sans clic. `noindex`, sans `Referer`.
   **Mode démo : `action/?demo=signer`** (particulier), ou `?demo=signer-pro`, `valider`, `renoncer` ; ses textes
-  juridiques sont une copie de ceux de la fonction.
+  juridiques sont une copie de ceux de la fonction. `signer` : mêmes dossier, montant et dates que
+  `dossier/?demo=signature`, dont le bouton « Lire et signer mon devis » l'ouvre.
 - `site/renoncer/` + `assets/js/renoncer.js` : formulaire public de rétractation (21 et 22 octobre 2026 ; L221-21 et
   D221-5 ; adresse `atomes.studio/renoncer/`, annoncée par les conditions générales, article 11.3 et annexe 1),
   ouvert par le lien « Renoncer au contrat ici » du pied de page de l'espace client, de la page d'action et de la
@@ -576,7 +595,8 @@ durable), fait 15 Mo au plus.
   note pour le client, discussion, envoi du devis (PDF de 15 Mo au plus, refusé avant tout dépôt au-delà ; sous le
   choix du fichier, l'aide « Le devis doit contenir nos conditions générales, droit de rétractation et formulaire
   type compris. » ; un fichier par version,
-  `<id>/agence/devis-<id>-<AAMMJJHHMMSS>.pdf`, jamais écrasé ; montant, libellé), état de la signature (démarrage
+  `<id>/agence/devis-<id>-<AAMMJJHHMMSS>.pdf`, jamais écrasé ; montant du devis, sans libellé depuis le 29 octobre
+  2026), état de la signature (démarrage
   anticipé, rétractation), référence et « Virement reçu », documents, demande de validation, pièces du client.
   Chaque opération reste attachée au dossier ouvert au moment du clic, même si une autre fiche est ouverte pendant
   l'envoi. Dates à l'heure de Paris.
@@ -590,8 +610,8 @@ durable), fait 15 Mo au plus.
     déposées d'abord dans `<id>/agence/discussion/` (réutilisées par un nouvel essai de même clé ; supprimées après
     un refus ou un changement du contenu, si aucun message ne les cite), puis `message_agence` ; case « Déjà envoyé
     depuis ma messagerie »
-    (`sans_mail`) ; brouillon par dossier en mémoire, vidé après l'envoi et à la déconnexion ; note, montant,
-    libellé et PDF du devis en cours de saisie jamais touchés par un envoi ni par une relecture. Pendant l'envoi, le
+    (`sans_mail`) ; brouillon par dossier en mémoire, vidé après l'envoi et à la déconnexion ; note, montant et PDF
+    du devis en cours de saisie jamais touchés par un envoi ni par une relecture. Pendant l'envoi, le
     bouton « Envoyer au client » est en `aria-disabled` (jamais `disabled` : il garde le focus ; un second envoi est
     refusé par la page). « Renvoyer l'e-mail » réussi : le badge « E-mail non parti » quitte la bulle aussitôt. La
     fenêtre du fil se souvient de la position de tri de son premier élément : elle ne se réduit pas quand cet élément

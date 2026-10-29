@@ -9,8 +9,8 @@
 //             liens seulement, aucun n'est plus envoyé)
 //   Public  : renoncer_formulaire (rétractation d'un particulier par le formulaire du site, page site/renoncer/, sans
 //             session ni jeton : contrat reconnu par le numéro de dossier et l'adresse e-mail du dossier)
-//   Client  : infos_espace (coordonnées de virement), message_client (message de la discussion, avec pièces jointes :
-//             envoi multipart ; avis à l'agence au plus une fois par quart d'heure) ; session Supabase
+//   Client  : infos_espace (coordonnées de virement, lien de signature), message_client (message de la discussion, avec
+//             pièces jointes : envoi multipart ; avis à l'agence au plus une fois par quart d'heure) ; session Supabase
 //   Agence  : devis (envoi du devis à signer), etape, option (suivi administratif), paye (« Virement reçu »),
 //             message_agence (message de la discussion, envoyé au client par e-mail), renvoyer_message (e-mail d'un
 //             message qui n'est pas parti), messages_lus, rattacher et supprimer_message (messages à vérifier), renvoyer
@@ -26,6 +26,10 @@
 // client et de la page d'action, vers le formulaire du site (renoncer_formulaire) ; information sur la rétractation
 // et formulaire type dans les conditions générales imprimées à la fin du devis, toujours joint à l'e-mail (15 Mo au
 // plus) ; aucun lien de rétractation dans les e-mails ni dans les réponses aux pages.
+// Paiement et signature (décisions de Simon du 29 octobre 2026) : le client paie la totalité du devis, par virement après
+// la signature ; montant sans libellé (colonne projets.montant_libelle remise à nul à chaque envoi de devis, plus lue
+// pour l'affichage). Il signe depuis le lien de l'e-mail « Votre devis est prêt » ou depuis le bouton de son espace
+// client, qui reçoit le même lien (infos_espace).
 // Appel : POST JSON { action, projet, … } (64 Ko au plus) avec Authorization: Bearer <session Supabase>, ou { action,
 // jeton, … } pour les liens d'action, ou { action: "renoncer_formulaire", nom, dossier, email, email_accuse } sans
 // session ni jeton ; message_client seulement en multipart/form-data (champs action, projet, cle, texte, fichiers ;
@@ -373,8 +377,7 @@ const ACTIONS_LIEN: Record<string, ActionLien> = {
       const url = await urlSignee(sb, projet.devis_chemin).catch((e) => { console.error("lien du devis impossible", projet.id, e?.message ?? e); return null; });
       r.devis = {
         nom: projet.devis_chemin.split("/").pop() ?? "devis.pdf", url,
-        empreinte: projet.devis_empreinte, montant_cents: projet.montant_cents, montant_libelle: projet.montant_libelle || "Montant du devis",
-        envoye_le: projet.devis_envoye_le,
+        empreinte: projet.devis_empreinte, montant_cents: projet.montant_cents, envoye_le: projet.devis_envoye_le,
       };
       r.signe = projet.signe_le ? { le: projet.signe_le, nom: projet.signe_nom } : null;
       r.textes = { case: TEXTES.case, bouton: TEXTES.bouton, cgv: TEXTES.cgv };
@@ -605,14 +608,16 @@ async function enregistrerRetractation(sb: Sb, projet: Projet, saisie: { nom: st
 // ---------- Actions du client (session Supabase) ---------------------------------------------------
 
 const ACTIONS_CLIENT: Record<string, Action> = {
-  // Coordonnées de virement (dossier en attente de paiement ou payé), en lecture seule : signer et valider se font sur
-  // la page d'action, la rétractation sur le formulaire du site (lien en bas de l'espace client).
+  // Coordonnées de virement (dossier en attente de paiement ou payé) et lien de signature (signatureEspace : bouton
+  // « Lire et signer mon devis » de l'étape « Validation de votre devis »), en lecture seule : signer et valider se font
+  // sur la page d'action, la rétractation sur le formulaire du site (lien en bas de l'espace client).
   async infos_espace({ projet }) {
     const virement = !!projet.montant_cents && !projet.retracte_le && (projet.etape === "paiement" || !!projet.paye_le);
     return {
       virement: virement ? {
         iban: VIREMENT.iban ? ibanLisible(VIREMENT.iban) : null, bic: VIREMENT.bic || null, titulaire: VIREMENT.titulaire || null, reference: projet.id,
       } : null,
+      signature: await signatureEspace(projet),
     };
   },
 
@@ -755,13 +760,15 @@ const ACTIONS_AGENCE: Record<string, Action> = {
     return { lus: data?.length ?? 0 };
   },
 
-  // Envoi du devis : PDF déposé dans <id>/agence/ (un fichier par version, jamais écrasé), montant à régler par
-  // virement après la signature ; empreinte calculée ici. Signature, démarrage anticipé et rétractation remis à
-  // zéro (nouveau contrat). Refusé une fois le dossier payé, et au-delà de 15 Mo (413, rien d'écrit ni d'envoyé : la
-  // page retire le fichier déposé) : le devis porte les conditions générales (information sur la rétractation et
-  // formulaire type compris) et doit toujours être joint à l'e-mail (support durable). E-mail : PDF joint, lien de
-  // signature (30 jours), phrase sur les conditions générales. Le lien est aussi renvoyé à l'agence (à transmettre au
-  // client si l'e-mail n'est pas parti : mail faux).
+  // Envoi du devis : PDF déposé dans <id>/agence/ (un fichier par version, jamais écrasé), montant du devis, payé en
+  // entier par virement après la signature, sans libellé (montant_libelle nul ; un libelle envoyé par une ancienne page
+  // est ignoré) ; empreinte calculée ici. Signature, démarrage anticipé et rétractation remis à zéro (nouveau contrat).
+  // Refusé une fois le dossier payé, et au-delà de 15 Mo (413, rien d'écrit ni d'envoyé : la page retire le fichier
+  // déposé) : le devis porte les conditions générales (information sur la rétractation et formulaire type compris) et
+  // doit toujours être joint à l'e-mail (support durable). E-mail : PDF joint, lien de signature (30 jours), phrase sur
+  // les conditions générales. Le lien est aussi renvoyé à l'agence (à transmettre au client si l'e-mail n'est pas parti :
+  // mail faux) ; son expiration part de devis_envoye_le (une seule date pour les deux) : l'espace client (infos_espace)
+  // en tire le même lien, au caractère près.
   async devis({ sb, projet, corps }) {
     if (projet.paye_le) throw new Refus(DEJA_PAYE, 409);
     if (!JETON_SECRET) throw new Refus("Liens indisponibles : configurez le secret JETON_SECRET (voir SETUP-ESPACE-CLIENT.md) avant d'envoyer un devis.", 503);
@@ -775,12 +782,12 @@ const ACTIONS_AGENCE: Record<string, Action> = {
     }
     const cents = montantCents(corps.montant);
     if (!cents) throw new Refus("Montant invalide");
-    const libelle = propre(String(corps.libelle ?? ""), 120) || "Montant du devis";
     const { octets: pdf, empreinte } = await empreinteFichier(sb, chemin);
     if (pdf.byteLength > MAX_DEVIS_JOINT) throw new Refus(DEVIS_LOURD, 413);
+    const envoyeLe = new Date().toISOString();   // date de l'envoi et départ des 30 jours du lien de signature
     const valeurs = {
-      devis_chemin: chemin, devis_empreinte: empreinte, devis_envoye_le: new Date().toISOString(),
-      montant_cents: cents, montant_libelle: libelle,
+      devis_chemin: chemin, devis_empreinte: empreinte, devis_envoye_le: envoyeLe,
+      montant_cents: cents, montant_libelle: null,
       signe_le: null, signe_nom: null, signe_ip: null, signe_agent: null, signe_empreinte: null,
       demarrage_anticipe_le: null, demarrage_anticipe_texte: null,
       retracte_le: null, retracte_nom: null, retracte_email: null, retracte_ip: null, retracte_agent: null,
@@ -792,7 +799,7 @@ const ACTIONS_AGENCE: Record<string, Action> = {
     if (error) throw refusSql(error);
     if (!fait?.length) throw new Refus(DEJA_PAYE, 409);
     const maj = await relire(sb, projet, valeurs);
-    const lien = await lienAction(SITE_URL, "signer", projet.id, Math.floor(Date.now() / 1000) + DUREE_SIGNER, empreinte.slice(0, 16));
+    const lien = await lienAction(SITE_URL, "signer", projet.id, finSigner(envoyeLe), empreinte.slice(0, 16));
     const fichier = chemin.split("/").pop() ?? "devis.pdf";
     const mail = await mailClient(maj, `Votre devis est prêt — dossier ${projet.id}`, "Votre devis", [
       `<h1 style="${H1}">Bonjour ${esc(projet.prenom)}, votre devis est prêt.</h1>`,
@@ -1837,6 +1844,29 @@ async function lienAction(base: string, a: string, id: string, e: number, d?: st
   return `${base}/action/#t=${await creerJeton(a, id, e, d)}`;
 }
 
+// Expiration du lien de signature (secondes) : 30 jours après l'envoi du devis (devis_envoye_le). L'e-mail « Votre devis
+// est prêt » et l'espace client (infos_espace) en tirent le même lien, au caractère près (devis envoyé depuis cette
+// version : voir signatureEspace).
+function finSigner(envoyeLe: string): number {
+  return Math.floor(Date.parse(envoyeLe) / 1000) + DUREE_SIGNER;
+}
+
+// Lien de signature pour l'espace client (bouton « Lire et signer mon devis ») : le même que celui de l'e-mail « Votre
+// devis est prêt ». { lien } à l'étape de signature, devis envoyé, non signé, non rétracté, JETON_SECRET configuré ;
+// { expire: true } si tout cela est vrai mais le lien a expiré (plus de 30 jours après l'envoi du devis) ; null sinon.
+// Jamais journalisé. Devis envoyé avant le déploiement de cette version : l'expiration du lien de son e-mail partait de
+// l'heure de l'e-mail, un peu après devis_envoye_le ; le lien de l'espace expire alors un peu plus tôt (le temps de
+// l'écriture et de la relecture du dossier, une seconde environ), jamais plus tard (même devis, même empreinte : sans
+// conséquence).
+async function signatureEspace(projet: Projet): Promise<{ lien: string } | { expire: true } | null> {
+  if (projet.etape !== "signature" || !projet.devis_chemin || !projet.devis_empreinte || !projet.devis_envoye_le) return null;
+  if (projet.signe_le || projet.retracte_le || !JETON_SECRET) return null;
+  const e = finSigner(projet.devis_envoye_le);
+  if (!Number.isSafeInteger(e)) return null;
+  if (Math.floor(Date.now() / 1000) > e) return { expire: true };
+  return { lien: await lienAction(SITE_URL, "signer", projet.id, e, projet.devis_empreinte.slice(0, 16)) };
+}
+
 // Empreinte du contrat en cours (d d'un ancien lien de rétractation : celui d'un contrat précédent est refusé) : 16
 // premiers caractères hexadécimaux de SHA-256(date de signature + empreinte du devis signé).
 async function empreinteContrat(projet: Projet): Promise<string> {
@@ -2122,8 +2152,10 @@ function euros(cents: number): string {
   return new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(cents / 100);
 }
 
+// Montant du devis, payé en entier (« 1 800,00 € ») : sans libellé depuis le 29 octobre 2026 (montant_libelle, colonne
+// gardée, n'est plus lu), dans tous les e-mails.
 function montantTexte(projet: Projet): string {
-  return `${projet.montant_libelle || "Montant du devis"}\u00a0: ${euros(projet.montant_cents ?? 0)}`;
+  return euros(projet.montant_cents ?? 0);
 }
 
 function ibanLisible(iban: string): string {

@@ -528,10 +528,11 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 .btn[aria-disabled="true"]:hover{background:var(--ink)}
 .btn--ghost[aria-disabled="true"]:hover{background:transparent;border-color:rgba(var(--ink-rgb),.35)}
 .espace .link-more:focus-visible{outline:1px solid rgba(var(--ink-rgb),.8);outline-offset:3px}
-/* Information en lecture seule sous l'étape en cours (espace client) : devis envoyé, virement attendu, documents à
-   valider, rétractation */
+/* Information sous l'étape en cours (espace client) : devis à signer (bouton « Lire et signer mon devis »), virement
+   attendu, documents à valider, rétractation */
 .info-etape{grid-column:2 / -1;margin-top:16px;display:flex;flex-direction:column;gap:14px;padding:18px 20px;background:var(--surface);border:1px solid rgba(var(--ink-rgb),.16);font:400 14px/1.6 var(--font);color:rgba(var(--ink-rgb),.8)}
 .info-etape p{margin:0;text-wrap:pretty}
+.info-etape .btn{white-space:normal;text-align:center;text-wrap:balance} /* à la ligne quand la place manque (petit écran ; colonne de gauche du tableau de bord, de 1200 à 1320 px environ) plutôt que hors de l'encadré */
 .info-virement{display:flex;flex-direction:column;gap:10px}
 /* Coordonnées de virement : liste à deux colonnes (une seule sous 640 px) */
 .virement{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 24px;font:400 14px/1.5 var(--font)}
@@ -696,6 +697,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
   :root:has(.espace) .nav,:root:has(.espace:not(.action-page)) .footer{display:none}
   :root:has(.action-page) .footer,:root:has(.action-page) .footer :is(a,.footer-line){color:rgba(var(--ink-rgb),.8)}
   .espace :is(button,.btn,.composeur,.dropzone,[data-composeur-agence],.espace-pied,[data-retour],.msg-complet:not([open]),.msg-complet > summary,[data-erreur]){display:none !important}
+  .espace .info-etape p:has(> .btn){display:none} /* paragraphe du bouton « Lire et signer mon devis » : pas de place vide sous la phrase */
   .espace{max-width:none;padding:0}
   .espace :is(.lbl,.bloc-lbl,.num,.tl-num,.tl-date,.tl-desc,.tl-a_venir .tl-title,.doc-meta,.docs-vide,.msg-meta,.jalon,.recap-liste dt,.virement dt,.f-hint,.lbl-opt,.espace-intro,.info-etape,.montant,.pieces li,.action-texte,.action-ok){color:rgba(var(--ink-rgb),.8)}
   .espace .msg{border-color:rgba(var(--ink-rgb),.35)}

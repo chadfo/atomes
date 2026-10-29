@@ -14,8 +14,8 @@ ouvre un espace client et envoie les e-mails. Compter une heure, en suivant les 
 | Suivi du dossier (e-mails au client, discussion, signature, espace agence) | Supabase Edge Function `espace` | Même principe |
 | Envoi des e-mails | Resend | 3 000 e-mails/mois gratuits, envoi depuis contact@atomes.studio |
 | Lecture des e-mails des clients (contact@, simon@) | Moteur de l'agence, sur ton ordinateur (§ 8) | Le client écrit à l'agence, pas à une adresse technique ; aucun service de plus |
-| Signature du devis | Page du site ouverte par un lien reçu par e-mail | Signature électronique simple, sans abonnement (pas de Yousign) |
-| Paiement | Virement bancaire | Sans frais ; le numéro de dossier sert de référence |
+| Signature du devis | Page du site ouverte par le lien reçu par e-mail ou par le bouton de l'espace client (le même lien) | Signature électronique simple, sans abonnement (pas de Yousign) |
+| Paiement | Virement bancaire, de la totalité du devis | Sans frais ; le numéro de dossier sert de référence |
 | Site (vitrine + espace client) | GitHub Pages, inchangé | Statique, gratuit |
 
 Le site continue de fonctionner sans rien de tout cela : tant que `site/assets/js/config.js` est vide, le
@@ -163,20 +163,68 @@ L'espace client refuse les adresses inconnues : ton compte doit être créé dep
 
 ## Mises à jour à appliquer
 
-### E-mail « Devis signé » sans rappel de la case (29 octobre 2026)
+### Mises à jour du 29 octobre 2026
 
-L'e-mail « Devis signé » envoyé au client ne cite plus la case de démarrage anticipé (« Vous avez demandé que la
-mission commence avant la fin du délai de rétractation, en cochant la case : … »). La loi n'impose ce rappel que pour
-un contenu numérique ; la preuve de la case cochée reste dans le dossier, dans l'e-mail « Devis signé » reçu par
-l'agence et à l'article 11.4 des conditions générales imprimées à la fin du devis joint. Seule la fonction `espace`
-change : ni migration, ni site, ni fonction `demande`.
+Deux changements décidés le 29 octobre 2026, à mettre en ligne dans la même séance : la fonction `espace` et le site.
+Ni migration, ni fonction `demande`.
+
+- **E-mail « Devis signé » sans rappel de la case** : l'e-mail « Devis signé » envoyé au client ne cite plus la case
+  de démarrage anticipé (« Vous avez demandé que la mission commence avant la fin du délai de rétractation, en cochant
+  la case : … »). La loi n'impose ce rappel que pour un contenu numérique ; la preuve de la case cochée reste dans le
+  dossier, dans l'e-mail « Devis signé » reçu par l'agence et à l'article 11.4 des conditions générales imprimées à la
+  fin du devis joint.
+- **Paiement de la totalité et signature depuis l'espace client** : le client règle la totalité du devis par virement,
+  après la signature (plus d'acompte). Dans l'espace agence, le champ « Libellé » disparaît : le montant saisi avec le
+  devis est son prix, affiché seul partout (e-mails, page de signature, espace client, fiche du dossier). Dans l'espace
+  client, à l'étape « Validation de votre devis », la ligne « À régler par virement » et son montant disparaissent ; à
+  la place, sous « Votre devis vous a été envoyé par e-mail le … », un bouton « Lire et signer mon devis » ouvre la page
+  de signature, avec le même lien que le bouton de l'e-mail « Votre devis est prêt ». Ce lien vaut 30 jours ; au-delà,
+  l'espace client dit au client que le lien a expiré et de t'écrire dans la discussion pour en recevoir un nouveau
+  (renvoyer alors le devis, « En dépannage »). Le montant reste sur la page de signature, dans le devis et à l'étape
+  « Paiement ».
+
+Fonction d'abord, site ensuite, d'affilée. L'ordre inverse marche aussi : sans la nouvelle fonction, l'espace client
+garde simplement la phrase « signez-le depuis le lien reçu » au lieu du bouton, et la nouvelle fonction ignore le
+libellé qu'enverrait encore une page de l'espace agence restée ouverte.
+
+**Avant la séance : dossiers en cours avec un acompte.** Après la mise à jour, le libellé d'un devis déjà envoyé
+(« Acompte de 40 % »…) n'apparaît plus nulle part : le montant de l'acompte est présenté comme celui du devis (espace
+client et page de signature, fiche du dossier, « Virement reçu », e-mails), et rien ne rappelle le solde. Lancer dans
+le SQL Editor (lecture seule, rien n'est modifié ; la requête marche aussi après la séance, la colonne reste en base) :
+```sql
+select id, etape, montant_cents / 100.0 as montant, montant_libelle, signe_le, paye_le, retracte_le from public.projets
+where montant_libelle is not null and montant_libelle <> 'Montant du devis' order by devis_envoye_le desc;
+```
+« Montant du devis » était le libellé mis quand aucun n'était saisi. Pour chaque ligne : devis pas encore signé
+(`signe_le` vide), le renvoyer avec le prix total (devis prévoyant la totalité du prix à la commande) ; devis signé et
+non rétracté (`retracte_le` vide), noter le solde à demander hors de l'espace agence. Aucune ligne : rien à faire.
 
 1. **Edge Functions → espace → Code** : tout sélectionner, copier, et coller dans un fichier hors du dépôt (par
    exemple sur le Bureau) : c'est le retour arrière. Puis tout remplacer par le contenu de
    `supabase/functions/espace/index.ts` → **Deploy updates**.
-2. **Essai**, au prochain devis signé par un particulier (ou sur un dossier de test, devis à 1 €) : l'e-mail « Devis
-   signé » montre la preuve de signature, « Cet e-mail confirme votre commande », puis le virement, sans la phrase
-   sur la case ; l'e-mail « Devis signé » de l'agence garde la ligne « Démarrage anticipé ».
+2. **Publier le site** (VS Code → Sync Changes), attendre le vert dans l'onglet Actions de GitHub, puis une dizaine de
+   minutes. Recharger ensuite les onglets de /admin/ et /dossier/ restés ouverts : un onglet ouvert avant la
+   publication garde l'ancien script.
+3. **Essais**, sur un dossier de test au profil Particulier, créé avec ton adresse personnelle (au besoin, une
+   nouvelle demande sur https://atomes.studio/devis.html) :
+   1. Espace agence, fiche du dossier : plus de champ « Libellé » sous « Montant à payer (€) ». Envoyer un devis (un
+      PDF quelconque, 1 €). La fiche affiche « Montant 1,00 € » ; l'e-mail « Votre devis est prêt » aussi, sans
+      libellé.
+   2. Dans une fenêtre privée, se connecter sur https://atomes.studio/dossier/ avec ton adresse personnelle : sous
+      « Validation de votre devis », « Votre devis vous a été envoyé par e-mail le … » et le bouton « Lire et signer
+      mon devis », sans montant. Clic droit sur ce bouton → « Copier l'adresse du lien », puis de même sur le bouton de
+      l'e-mail (dans Gmail, qui garde les liens tels quels) : les deux adresses sont identiques.
+   3. Cliquer sur le bouton de l'espace client : la page de signature s'ouvre dans le même onglet, avec « À régler par
+      virement » et 1,00 €. Cocher, saisir le nom, signer. L'e-mail « Devis signé » montre la preuve de signature,
+      « Cet e-mail confirme votre commande », puis le virement (« Montant 1,00 € », sans libellé), sans la phrase sur
+      la case ; celui de l'agence garde la ligne « Démarrage anticipé » et montre « Montant à régler 1,00 € ».
+   4. Retour à l'espace client (recharger la page) : plus de bouton ; sous « Paiement », « À régler par virement »,
+      1,00 €, les coordonnées et la référence. Espace agence : « Virement reçu » demande « Montant du devis : 1,00 €,
+      référence … » (l'accepter) ; l'e-mail « Paiement reçu » de l'agence montre « Montant 1,00 € ».
+
+   Si un essai échoue : noter le message affiché et l'heure, regarder **Edge Functions → espace → Logs**, puis
+   prévenir Claude. Retour arrière de la fonction : recoller le code sauvegardé à l'étape 1, **Deploy updates** ; s'il
+   faut revenir en arrière pour le site, Claude s'en charge.
 
 ### Discussion (octobre 2026)
 
@@ -466,8 +514,9 @@ La fonction `espace` mène le dossier après la demande. Chaque étape important
 avec la timeline de son dossier. Le client répond simplement aux e-mails : sa réponse et ses pièces jointes
 s'ajoutent à la discussion du dossier (par le moteur de l'agence, § 8). Il peut aussi t'écrire depuis son espace
 client, avec photos et PDF : ses messages passent par la fonction. Il signe le devis et valide ses documents sur une
-page du site ouverte par un lien reçu par e-mail, sans se connecter, et paie par virement avec le numéro de dossier
-pour référence : dans son espace, il consulte son dossier et écrit dans la discussion, rien d'autre. La fonction
+page du site ouverte par un lien reçu par e-mail, sans se connecter (pour signer, le bouton de son espace client mène
+au même lien), et paie par virement la totalité du devis, avec le numéro de dossier pour référence : dans son espace,
+il consulte son dossier, écrit dans la discussion et ouvre la page de signature, rien d'autre. La fonction
 reçoit aussi les actions de l'espace agence, dont tes messages au client, et les rétractations envoyées sans connexion
 par le formulaire du site (https://atomes.studio/renoncer/).
 
@@ -541,7 +590,8 @@ par le formulaire du site (https://atomes.studio/renoncer/).
       avec le badge « À vérifier » (aucun e-mail ne l'annonce). Le supprimer.
    9. Se connecter sur https://atomes.studio/dossier/ avec l'adresse du test, depuis le téléphone ou un autre
       navigateur (dans le même navigateur, la connexion du client remplacerait celle de l'agence) : timeline,
-      discussion (messages et étapes clés) et documents s'affichent, sans bouton pour signer, payer ou valider.
+      discussion (messages et étapes clés) et documents s'affichent, sans bouton pour payer ou valider (le bouton
+      « Lire et signer mon devis » n'apparaît qu'à l'étape « Validation de votre devis »).
       Écrire un message avec une photo depuis la discussion : l'avis « Message du client — dossier … » arrive à
       contact@, et la fiche du dossier montre le message avec le badge « Nouveau ».
 
@@ -614,8 +664,9 @@ Connexion avec ton compte agence (§ 5), par code reçu par e-mail. Si la page n
 annulerait le premier (même bouton pour les clients, sur /dossier/). La liste montre les dossiers en cours ; le filtre
 « À traiter » ne garde que ceux où c'est à toi d'agir, dont ceux qui ont un message du client non lu. Elle se met à
 jour seule toutes les minutes. Chaque étape importante est annoncée au client par e-mail, avec la timeline de son
-dossier ; il te répond par e-mail ou depuis la discussion de son espace, et signe ou valide depuis les liens reçus
-par e-mail. Dans la fiche d'un dossier, relue seule toutes les 30 secondes et quand tu reviens sur l'onglet :
+dossier ; il te répond par e-mail ou depuis la discussion de son espace, signe depuis le lien reçu par e-mail ou le
+bouton de son espace client, et valide depuis le lien reçu par e-mail. Dans la fiche d'un dossier, relue seule toutes
+les 30 secondes et quand tu reviens sur l'onglet :
 
 - **Discussion** : tous les échanges avec le client, du plus ancien au plus récent, entre les étapes clés du dossier
   (demande reçue, devis envoyé, devis signé, paiement reçu, documents prêts, documents validés, rétractation,
@@ -665,7 +716,7 @@ par e-mail. Dans la fiche d'un dossier, relue seule toutes les 30 secondes et qu
     message » (ou « 2 nouveaux messages »…) dans la liste. Un message est marqué lu dès que la fiche l'affiche,
     onglet visible et fenêtre active ; son badge reste jusqu'à ce que tu quittes la fiche.
   - Si l'étape, la signature, le paiement, la rétractation ou l'envoi du devis changent pendant une saisie en cours
-    (note pour le client, montant, libellé ou PDF du devis), la fiche ne se redessine pas : un bandeau dit « Le
+    (note pour le client, montant ou PDF du devis), la fiche ne se redessine pas : un bandeau dit « Le
     dossier a changé : rouvrez la fiche pour le voir à jour. ».
 - **E-mail à renvoyer** : si la confirmation du contrat (« Devis signé ») ou l'accusé de réception d'une
   rétractation n'a pas pu partir (quota d'e-mails atteint, panne de Resend), le dossier s'affiche « E-mail à
@@ -675,25 +726,27 @@ par e-mail. Dans la fiche d'un dossier, relue seule toutes les 30 secondes et qu
   l'autre adresse donnée sur le formulaire du site) : « Renvoyer » l'envoie de nouveau aux deux. Tant que l'accusé
   d'une rétractation reste à renvoyer, un nouveau devis est refusé ; une confirmation restée à renvoyer disparaît
   d'elle-même si le client se rétracte ou si un nouveau devis est envoyé.
-- **Devis** : choisir le PDF (15 Mo au plus, conditions générales comprises : voir « À savoir »), le montant à payer à
-  la signature (acompte ou total) et son libellé, puis « Envoyer le devis au client ». Le dossier passe à « Validation
-  de votre devis » ; le client reçoit le devis en pièce jointe, un bouton « Lire et signer mon devis »,
-  valable 30 jours, et la phrase « Nos conditions générales figurent à la fin du devis. ». Si l'e-mail n'a pas pu
-  partir, la fiche le dit et donne le lien de signature, à lui transmettre. Il signe sur une page du site, sans se
-  connecter : nom, date, adresse IP, navigateur et empreinte du PDF sont enregistrés ; juste au-dessus du bouton, la
-  page indique « En signant, vous acceptez nos conditions générales, jointes au devis. ». Un particulier ne peut
-  signer qu'après avoir coché la case qui demande le démarrage de la mission avant la fin du délai de rétractation (la
-  fiche indique la date de cette demande, sous « Démarrage anticipé »). Le dossier passe alors à « Paiement » et le
-  client reçoit la confirmation du contrat : devis signé, coordonnées et référence du virement.
-  Chaque envoi crée un nouveau fichier `devis-<numéro>-<AAMMJJHHMMSS>.pdf` : un devis signé n'est jamais remplacé.
-  Les versions précédentes restent visibles par le client dans « Documents de l'agence » ; seule la dernière est à
-  signer (le lien d'une version précédente ne fonctionne plus). Un nouvel envoi annule la signature en cours, et
-  une rétractation enregistrée : c'est un nouveau contrat. Une fois le virement reçu, le devis ne peut plus être
-  remplacé.
-- **Virement** : le client paie par virement, avec le numéro de dossier pour référence (« Référence du virement »
-  dans la fiche). En attendant, le dossier est en « Virement attendu » : c'est au client d'agir. Quand le virement
-  apparaît sur ton compte, vérifier le montant et la référence, puis « Virement reçu » : le dossier passe en
-  production et le client reçoit « Paiement reçu ».
+- **Devis** : choisir le PDF (15 Mo au plus, conditions générales comprises : voir « À savoir ») et le montant du
+  devis, que le client règle en entier par virement après la signature (plus d'acompte ni de libellé depuis le
+  29 octobre 2026), puis « Envoyer le devis au client ». Le dossier passe à « Validation de votre devis » ; le client
+  reçoit le devis en pièce jointe, un bouton « Lire et signer mon devis », valable 30 jours, et la phrase « Nos
+  conditions générales figurent à la fin du devis. ». Le même bouton, avec le même lien, apparaît dans son espace
+  client, sous « Validation de votre devis » (au-delà de 30 jours, l'espace lui dit que le lien a expiré et de
+  t'écrire dans la discussion). Si l'e-mail n'a pas pu partir, la fiche le dit et donne le lien de signature, à lui
+  transmettre (il le trouve aussi dans son espace). Il signe sur une page du site, sans se connecter : nom, date,
+  adresse IP, navigateur et empreinte du PDF sont enregistrés ; juste au-dessus du bouton, la page indique « En
+  signant, vous acceptez nos conditions générales, jointes au devis. ». Un particulier ne peut signer qu'après avoir
+  coché la case qui demande le démarrage de la mission avant la fin du délai de rétractation (la fiche indique la date
+  de cette demande, sous « Démarrage anticipé »). Le dossier passe alors à « Paiement » et le client reçoit la
+  confirmation du contrat : devis signé, coordonnées et référence du virement. Chaque envoi crée un nouveau fichier
+  `devis-<numéro>-<AAMMJJHHMMSS>.pdf` : un devis signé n'est jamais remplacé. Les versions précédentes restent
+  visibles par le client dans « Documents de l'agence » ; seule la dernière est à signer (le lien d'une version
+  précédente ne fonctionne plus). Un nouvel envoi annule la signature en cours, et une rétractation enregistrée :
+  c'est un nouveau contrat. Une fois le virement reçu, le devis ne peut plus être remplacé.
+- **Virement** : le client paie par virement la totalité du devis, avec le numéro de dossier pour référence
+  (« Référence du virement » dans la fiche). En attendant, le dossier est en « Virement attendu » : c'est au client
+  d'agir. Quand le virement apparaît sur ton compte, vérifier le montant et la référence, puis « Virement reçu » : le
+  dossier passe en production et le client reçoit « Paiement reçu ».
 - **Documents** : déposer les documents produits, puis « Documents prêts : demander la validation » (bouton
   indisponible tant qu'aucun document, hors devis, n'est déposé). Le client
   reçoit la liste des documents et un bouton « Voir et valider mes documents », valable 90 jours. Il valide sur le
@@ -765,11 +818,13 @@ par e-mail. Dans la fiche d'un dossier, relue seule toutes les 30 secondes et qu
   non parti » dans la liste) : « Renvoyer l'e-mail » sous le message. S'il échoue encore (quota de Resend atteint pour
   la journée), réessayer le lendemain : le message est déjà dans la discussion, seul l'e-mail manque. Un envoi resté
   « Envoi en cours » plus de 10 minutes (fonction interrompue) se renvoie de la même façon.
-- **Un client demande un nouveau lien** (« Ce lien a expiré ») : pour signer, renvoyer le devis depuis l'espace
-  agence (même PDF, même montant) ; pour valider, « Passer ici » sur « Production de vos documents », puis
-  « Documents prêts : demander la validation ». Un nouvel e-mail part avec un nouveau lien. Pour renoncer au contrat,
-  il n'y a pas de lien à renvoyer : le formulaire du site (https://atomes.studio/renoncer/) reste ouvert pendant tout
-  le délai ; les anciens liens de rétractation, envoyés par les e-mails d'avant cette mise à jour, expirent avec lui.
+- **Un client demande un nouveau lien** (« Ce lien a expiré » ; pour signer, son espace client le lui dit aussi, plus
+  de 30 jours après l'envoi du devis) : pour signer, renvoyer le devis depuis l'espace agence (même PDF, même
+  montant) : le nouvel e-mail et le bouton de son espace mènent au nouveau lien ; pour valider, « Passer ici » sur
+  « Production de vos documents », puis « Documents prêts : demander la validation ». Un nouvel e-mail part avec un
+  nouveau lien. Pour renoncer au contrat, il n'y a pas de lien à renvoyer : le formulaire du site
+  (https://atomes.studio/renoncer/) reste ouvert pendant tout le délai ; les anciens liens de rétractation, envoyés
+  par les e-mails d'avant cette mise à jour, expirent avec lui.
 - **Rétractation reçue par lettre, par e-mail ou dans la discussion** : elle vaut autant que le formulaire du site, si
   elle est claire. En accuser réception au client depuis l'espace agence, tout de suite (un message de la discussion,
   qui part par e-mail ; pas la case « Déjà envoyé depuis ma messagerie »), en reprenant la date et l'heure de son
@@ -817,9 +872,10 @@ par e-mail. Dans la fiche d'un dossier, relue seule toutes les 30 secondes et qu
     inscrits : à confirmer auprès de lui), puis à indiquer sur le devis, les conditions générales (CGV) et le site ;
   - le devis et les conditions générales : à compléter (attestation d'assurance, missions, rémunération, et les
     « [À COMPLÉTER] » des conditions générales rédigées le 21 octobre 2026) et à accorder avec le parcours (délai de
-    rétractation, démarrage anticipé, virement avec la référence du dossier). L'information sur la rétractation et
-    le formulaire type ne sont plus donnés qu'en annexes des conditions générales, à la fin de chaque devis (voir
-    plus bas) ;
+    rétractation, démarrage anticipé, paiement de la totalité à la commande, virement avec la référence du dossier ;
+    conditions générales, articles 7.4 et 9.2 à 9.4, qui parlent encore d'acompte et de solde). L'information sur la
+    rétractation et le formulaire type ne sont plus donnés qu'en annexes des conditions générales, à la fin de chaque
+    devis (voir plus bas) ;
   - le devis signé chez le client, en ta présence : c'est un contrat « hors établissement », avec d'autres règles
     (notamment aucun paiement pendant 7 jours) : à vérifier avant de faire signer lors d'un rendez-vous chez lui ;
   - le texte de l'accusé de réception d'une rétractation reçue par lettre, par e-mail ou dans la discussion (point
@@ -887,15 +943,22 @@ par e-mail. Dans la fiche d'un dossier, relue seule toutes les 30 secondes et qu
 - Les sauvegardes quotidiennes de la base sont incluses dans l'offre Pro. En gratuit, exporter de temps en
   temps : Table Editor → `projets` → Export (CSV), idem pour `etapes`, `evenements`, `messages`, `questions` et
   `modifications` ; les fichiers se téléchargent depuis Storage.
-- Paiement : uniquement par virement, sans frais ni intermédiaire. La référence demandée au client est le numéro
-  de dossier (12 chiffres, par exemple 261014093512) : elle relie chaque virement à son dossier, en comptabilité
-  comme dans l'espace agence. Rien n'est automatique : c'est « Virement reçu » qui fait avancer le dossier.
-  Mettre aussi ton RIB sur le devis.
-- Signature : signature électronique simple, sur une page du site ouverte par le lien reçu par e-mail (pas de
-  Yousign, pas d'abonnement). La date, le nom saisi, l'adresse IP (celle que transmet la plateforme, suivie de la
-  chaîne X-Forwarded-For complète quand elle contient d'autres valeurs), le navigateur, le montant et l'empreinte
-  SHA-256 du PDF signé sont conservés dans le dossier et envoyés par e-mail à l'agence ; pour un particulier,
-  aussi la case cochée (texte exact et date). Le client reçoit par e-mail la confirmation du contrat : le devis, la
-  date, son nom et l'empreinte (sans rappel de la case cochée : choix du 29 octobre 2026). La signature porte sur la version et le montant affichés au client : si un nouveau devis est envoyé
-  entre-temps, elle est refusée, et le client doit utiliser le lien du dernier e-mail.
+- Paiement : uniquement par virement, de la totalité du devis (plus d'acompte depuis le 29 octobre 2026), sans frais
+  ni intermédiaire. La référence demandée au client est le numéro de dossier (12 chiffres, par exemple 261014093512) :
+  elle relie chaque virement à son dossier, en comptabilité comme dans l'espace agence. Rien n'est automatique : c'est
+  « Virement reçu » qui fait avancer le dossier. Mettre aussi ton RIB sur le devis, et, comme échéancier, la totalité
+  du prix à la commande (conditions générales, article 9.2) : le parcours ne demande qu'un seul virement.
+- Signature : signature électronique simple, sur une page du site ouverte par le lien reçu par e-mail ou par le bouton
+  « Lire et signer mon devis » de l'espace client, qui mène au même lien (pas de Yousign, pas d'abonnement). La date,
+  le nom saisi, l'adresse IP (celle que transmet la plateforme, suivie de la chaîne X-Forwarded-For complète quand
+  elle contient d'autres valeurs), le navigateur, le montant et l'empreinte SHA-256 du PDF signé sont conservés dans
+  le dossier et envoyés par e-mail à l'agence ; pour un particulier, aussi la case cochée (texte exact et date). Le
+  client reçoit par e-mail la confirmation du contrat : le devis, la date, son nom et l'empreinte (sans rappel de la
+  case cochée : choix du 29 octobre 2026). La signature porte sur la version et le montant affichés au client : si un
+  nouveau devis est envoyé entre-temps, elle est refusée, et le client doit utiliser le lien du dernier e-mail (ou le
+  bouton de son espace, qui donne toujours le dernier). Depuis le bouton, une session ouverte de l'espace client
+  suffit pour signer, comme l'accès à la boîte e-mail : sur un ordinateur partagé où le client ne s'est pas
+  déconnecté, une autre personne pourrait signer à sa place, et rien dans la preuve ne distingue les deux chemins
+  (le client reçoit aussitôt l'e-mail « Devis signé »). Point relevé en relecture le 29 octobre 2026, à accepter ou
+  non (sinon : bouton seulement après une connexion par code récente).
 - Avis clients : en suspens (pas encore de fiche Google). L'étape « Dossier clos » n'a pas encore de bouton.

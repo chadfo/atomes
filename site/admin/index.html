@@ -11,11 +11,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../assets/css/site.css?v=5">
+<link rel="stylesheet" href="../assets/css/site.css?v=6">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js" defer></script>
 <script src="../assets/js/config.js" defer></script>
 <script src="../assets/js/atom-logo.js" defer></script>
-<script src="../assets/js/admin.js?v=8" defer></script>
+<script src="../assets/js/admin.js?v=9" defer></script>
 </head>
 <body>
 <div class="page">
@@ -176,14 +176,10 @@
             <div class="grid-2">
               <div class="field">
                 <label class="lbl" for="a-montant">Montant à payer (€)</label>
-                <input class="input" id="a-montant" inputmode="decimal" placeholder="720,00" data-montant>
-              </div>
-              <div class="field">
-                <label class="lbl" for="a-libelle">Libellé</label>
-                <input class="input" id="a-libelle" maxlength="120" placeholder="Acompte de 40 %" data-libelle>
+                <input class="input" id="a-montant" inputmode="decimal" placeholder="1 800,00" data-montant>
               </div>
             </div>
-            <p class="f-hint" data-devis-aide>Le client reçoit le devis par e-mail (PDF joint) et le signe depuis le lien reçu, puis règle ce montant par virement avec le numéro du dossier en référence.</p>
+            <p class="f-hint" data-devis-aide>Le client reçoit le devis par e-mail (PDF joint) et le signe depuis le lien reçu ou depuis son espace client, puis règle ce montant par virement avec le numéro du dossier en référence.</p>
             <div class="f-err" data-err-devis role="alert" hidden></div>
             <div class="form-actions">
               <button type="button" class="btn btn--ghost" data-btn-paye hidden>Virement reçu</button>

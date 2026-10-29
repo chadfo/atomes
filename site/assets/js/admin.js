@@ -186,7 +186,7 @@
       const etape = p.etape; p.etape = 'traitement'; recalculer(p, p.cree_le); p.etape = etape; recalculer(p, iso(now - (depuis === undefined ? Math.max(0, jours - 2) : depuis) * j));
       return p;
     };
-    const devis = (id, jours, cents, libelle) => ({ devis_chemin: id + '/agence/devis-' + id + '.pdf', devis_empreinte: 'demo', devis_envoye_le: iso(now - jours * j), montant_cents: cents, montant_libelle: libelle });
+    const devis = (id, jours, cents) => ({ devis_chemin: id + '/agence/devis-' + id + '.pdf', devis_empreinte: 'demo', devis_envoye_le: iso(now - jours * j), montant_cents: cents });
     // Signature ; un particulier a coché la case de démarrage anticipé (obligatoire pour signer)
     const signe = (nom, jours, pro) => ({ signe_le: iso(now - jours * j), signe_nom: nom, signe_ip: '203.0.113.7', demarrage_anticipe_le: pro ? null : iso(now - jours * j) });
     // Messages (colonnes de la table messages, migration 0006)
@@ -210,18 +210,18 @@
     const dossiers = [
       base('261013101500', 'Paul', 'Durand', 'Construction', 'Toulon', 0),
       base('261010090000', 'Claire', 'Petit', 'Rénovation', 'Hyères', 3),
-      base('261003091422', 'Jean', 'Dupont', 'Extension', 'Hyères', 12, Object.assign(devis('261003091422', 6, 72000, 'Acompte de 40 %'), {
+      base('261003091422', 'Jean', 'Dupont', 'Extension', 'Hyères', 12, Object.assign(devis('261003091422', 6, 180000), {
         etape: 'signature', devis_empreinte: '9f2c4e1ab07d3355c1e0a6b6e8d42f1d7a2c9b0e5f4d3c2b1a09f8e7d6c5b4a3'
       }), 6),
-      base('261001150000', 'Lucie', 'Bernard', 'Construction', 'Six-Fours-les-Plages', 13, Object.assign(devis('261001150000', 5, 120000, 'Acompte de 40 %'), signe('Lucie Bernard', 2), { etape: 'paiement' }), 2),
-      base('260928100000', 'Antoine', 'Garcia', 'Rénovation', 'La Garde', 16, Object.assign(devis('260928100000', 8, 96000, 'Montant du devis'), signe('Antoine Garcia', 4),
+      base('261001150000', 'Lucie', 'Bernard', 'Construction', 'Six-Fours-les-Plages', 13, Object.assign(devis('261001150000', 5, 300000), signe('Lucie Bernard', 2), { etape: 'paiement' }), 2),
+      base('260928100000', 'Antoine', 'Garcia', 'Rénovation', 'La Garde', 16, Object.assign(devis('260928100000', 8, 96000), signe('Antoine Garcia', 4),
         { etape: 'paiement', retracte_le: iso(now - j), retracte_nom: 'Antoine Garcia', retracte_email: 'antoine.garcia@exemple.fr',
           // accusé de réception de la rétractation non parti (quota d'e-mails dépassé, par exemple) : à renvoyer
           envois_echoues: [{ quoi: 'retractation', sujet: 'Rétractation reçue — dossier 260928100000', le: iso(now - j) }] }), 4),
-      base('260925140000', 'Marc', 'Lefèvre', 'Aménagement intérieur', 'La Seyne-sur-Mer', 20, Object.assign(devis('260925140000', 17, 150000, 'Montant du devis'), signe('Marc Lefèvre', 15, true), {
+      base('260925140000', 'Marc', 'Lefèvre', 'Aménagement intérieur', 'La Seyne-sur-Mer', 20, Object.assign(devis('260925140000', 17, 150000), signe('Marc Lefèvre', 15, true), {
         etape: 'validation', profil: 'Professionnel', societe: 'Atelier Lefèvre', email: 'marc.lefevre@exemple.fr', paye_le: iso(now - 14 * j), paiement_ref: 'virement'
       }), 3),
-      base('260901100000', 'Sophie', 'Martin', 'Extension', 'Toulon', 40, Object.assign(devis('260901100000', 36, 90000, 'Montant du devis'), signe('Sophie Martin', 35),
+      base('260901100000', 'Sophie', 'Martin', 'Extension', 'Toulon', 40, Object.assign(devis('260901100000', 36, 90000), signe('Sophie Martin', 35),
         { etape: 'clos', paye_le: iso(now - 34 * j), paiement_ref: 'virement', documents_valides_le: iso(now - 5 * j) }), 4)
     ];
     const [, claire, jean, lucie, antoine, marc, sophie] = dossiers;
@@ -282,10 +282,10 @@
     const maintenant = () => new Date().toISOString();
     const quota = (p) => (p.envois_echoues || []).length > 0;   // quota d'e-mails du jour dépassé : aucun e-mail ne part
     const actions = {
-      // Nouveau devis = nouveau contrat : signature, démarrage anticipé et rétractation remis à zéro
+      // Nouveau devis = nouveau contrat : signature, démarrage anticipé et rétractation remis à zéro ; montant sans libellé
       devis: (p, c) => {
         if (p.paye_le) throw refus('Ce dossier est déjà payé : le devis ne peut plus être remplacé', 409);
-        Object.assign(p, { devis_chemin: c.chemin, devis_empreinte: 'demo', devis_envoye_le: maintenant(), montant_cents: centimes(c.montant), montant_libelle: c.libelle || 'Montant du devis',
+        Object.assign(p, { devis_chemin: c.chemin, devis_empreinte: 'demo', devis_envoye_le: maintenant(), montant_cents: centimes(c.montant), montant_libelle: null,
           signe_le: null, signe_nom: null, signe_ip: null, demarrage_anticipe_le: null, demarrage_anticipe_texte: null, retracte_le: null, retracte_nom: null, retracte_email: null });
         p.etape = 'signature'; recalculer(p, p.devis_envoye_le);
         noter(p, 'devis_envoye', p.devis_envoye_le, { montant_cents: p.montant_cents, montant_libelle: p.montant_libelle });
@@ -1459,14 +1459,14 @@
 
   // ---------- Rafraîchissement ----------
   // Fiche affichée : dossier relu toutes les 30 s (onglet visible), au retour sur l'onglet et après l'envoi d'un message ;
-  // données en mémoire, fil et bandeau mis à jour, jamais toute la fiche (note, montant, libellé et PDF du devis en cours
-  // de saisie gardés). L'étape, la signature, le paiement, la rétractation ou l'envoi du devis ont changé : fiche
+  // données en mémoire, fil et bandeau mis à jour, jamais toute la fiche (note, montant et PDF du devis en cours de
+  // saisie gardés). L'étape, la signature, le paiement, la rétractation ou l'envoi du devis ont changé : fiche
   // redessinée s'il n'y a aucune saisie en cours, sinon bandeau « Le dossier a changé ». Réponse ignorée si le compte a
   // changé, appliquée aux seules données si une autre fiche est affichée ; échec silencieux (sauf pour l'appelant).
   const CHAMPS_FICHE = ['etape', 'signe_le', 'paye_le', 'retracte_le', 'devis_envoye_le'];
   const saisieEnCours = (d) => $('[data-note]').value !== (etapeDe(d).note || '')
     || $('[data-montant]').value !== (d.montant_cents ? String(d.montant_cents / 100).replace('.', ',') : '')
-    || $('[data-libelle]').value !== (d.montant_libelle || '') || (($('[data-devis-fichier]').files || []).length > 0);
+    || (($('[data-devis-fichier]').files || []).length > 0);
   const piecesClient = (d) => (d.messages || []).map((m) => (Array.isArray(m.pieces) ? m.pieces : []).map((x) => (x && x.chemin) || '').join('|')).join('|');
   const relectures = new Map();   // dossier → relecture en cours (une autre demandée pendant celle-ci la suit)
   const rafraichir = (pid) => {
@@ -1721,7 +1721,7 @@
     const ligne = (k, v) => { if (!v) return; dl.appendChild(el('dt', '', k)); dl.appendChild(el('dd', '', v)); };
     const paye = !!d.paye_le, retracte = !!d.retracte_le;
     ligne('Devis', d.devis_chemin ? d.devis_chemin.split('/').pop() + (d.devis_envoye_le ? ' · envoyé le ' + fmtHeure(d.devis_envoye_le) : '') : 'Pas encore envoyé');
-    if (d.montant_cents) ligne('Montant', (d.montant_libelle || 'Montant du devis') + ' : ' + euros(d.montant_cents));
+    if (d.montant_cents) ligne('Montant', euros(d.montant_cents));
     if (d.devis_empreinte && d.devis_empreinte !== 'demo') ligne('Empreinte SHA-256', d.devis_empreinte);
     ligne('Signature', d.signe_le ? 'Signé le ' + fmtHeure(d.signe_le) + ' par ' + d.signe_nom + (d.signe_ip ? ' (adresse IP ' + d.signe_ip + ')' : '') : d.devis_chemin ? 'En attente' : '');
     // Particulier : case de démarrage anticipé cochée à la signature (texte exact accepté), puis rétractation éventuelle
@@ -1736,12 +1736,11 @@
     ligne('Paiement', paye ? 'Payé le ' + fmtHeure(d.paye_le) + (d.paiement_ref ? REF_PAIEMENT[d.paiement_ref] || ' · réf. ' + d.paiement_ref : '')
       : d.montant_cents ? (retracte ? 'Aucun virement enregistré' : d.etape === 'paiement' ? 'Virement attendu' : 'En attente') : '');
     $('[data-montant]').value = d.montant_cents ? String(d.montant_cents / 100).replace('.', ',') : '';
-    $('[data-libelle]').value = d.montant_libelle || '';
     $$('input, button[type="submit"]', $('[data-form-devis]')).forEach((n) => { n.disabled = paye; });
     $('[data-devis-aide]').textContent = paye ? 'Dossier payé : le devis ne peut plus être remplacé.'
       : retracte ? 'Le client a renoncé au contrat : envoyer un nouveau devis ouvre un nouveau contrat, à signer de nouveau.'
         : d.signe_le ? 'Envoyer un nouveau devis annule la signature actuelle : le client devra signer à nouveau.'
-          : 'Le client reçoit le devis par e-mail (PDF joint) et le signe depuis le lien reçu, puis règle ce montant par virement avec le numéro du dossier en référence.';
+          : 'Le client reçoit le devis par e-mail (PDF joint) et le signe depuis le lien reçu ou depuis son espace client, puis règle ce montant par virement avec le numéro du dossier en référence.';
     // « Virement reçu » : à l'étape paiement, dossier non payé ; jamais après une rétractation (pas d'e-mail « Paiement reçu »)
     $('[data-btn-paye]').hidden = !(d.etape === 'paiement' && d.montant_cents && !paye && !retracte);
     $('[data-devis-info]').textContent = 'Aucun fichier choisi';
@@ -1767,7 +1766,6 @@
     const err = $('[data-err-devis]');
     const f = $('[data-devis-fichier]').files && $('[data-devis-fichier]').files[0];
     const montant = $('[data-montant]').value;
-    const libelle = $('[data-libelle]').value.trim();
     const dire = (m) => { err.textContent = m; err.hidden = false; };
     if (!f) return dire('Choisissez le devis au format PDF.');
     if (!/\.pdf$/i.test(f.name)) return dire('Le devis doit être un fichier PDF.');
@@ -1795,7 +1793,7 @@
       return api.deposer(chemin, f, false).then(() => true);
     }).then((depose) => {
       if (!depose) return;
-      return agir(btn, err, 'devis', { chemin, montant, libelle }, (j) => (j.mail === false
+      return agir(btn, err, 'devis', { chemin, montant }, (j) => (j.mail === false
         ? 'Devis enregistré, mais l’e-mail au client n’est pas parti. Transmettez-lui ce lien de signature (valable 30 jours) : ' + (j.lien || '')
         : 'Devis envoyé : le client a reçu un e-mail pour le lire et le signer.'),
         () => { if (meme()) { $('[data-devis-fichier]').value = ''; $('[data-devis-info]').textContent = 'Aucun fichier choisi'; } }, id)
@@ -1830,7 +1828,7 @@
     const attention = sansDemarrageAnticipe(d)
       ? '\n\nAttention : ce client particulier a signé le ' + fmtDate(d.signe_le) + ' sans demander que la mission commence avant la fin du délai de rétractation (devis signé avant le parcours actuel). Ne commencez pas la mission avant la fin de ce délai (14 jours après la signature), ou renvoyez-lui le devis pour qu’il le signe avec la case.'
       : '';
-    if (!window.confirm('Virement reçu pour le dossier N° ' + id + ' ?\n' + (d.montant_libelle || 'Montant du devis') + ' : ' + euros(d.montant_cents) + ', référence ' + id + '.\n'
+    if (!window.confirm('Virement reçu pour le dossier N° ' + id + ' ?\nMontant du devis : ' + euros(d.montant_cents) + ', référence ' + id + '.\n'
       + 'Le client recevra un e-mail « Paiement reçu » et le dossier passera à la production de ses documents.' + attention)) return;
     occuper(btn, id); err.hidden = true;
     const dire = (m) => { if (charge !== compte) return; if (meme()) { err.textContent = m; err.hidden = false; } else erreur('Dossier N° ' + id + ' : ' + m); };
@@ -1948,7 +1946,7 @@
     quitterFiche(); listeAffichee = '';
     ['[data-liste]', '[data-compte-liste]', '[data-d-num]', '[data-d-titre]', '[data-d-sous]', '[data-d-liens]', '[data-alertes]', '[data-etapes]', '[data-discussion]',
       '[data-devis-etat]', '[data-docs-agence]', '[data-docs-client]', '[data-recap]', '[data-message-liste]', '[data-message-compte]', '[data-message-statut]'].forEach((sel) => { const n = $(sel); if (n) n.textContent = ''; });
-    ['#a-recherche', '[data-note]', '[data-montant]', '[data-libelle]', '[data-devis-fichier]', '#a-message', '[data-message-fichiers]'].forEach((sel) => { const n = $(sel); if (n) n.value = ''; });
+    ['#a-recherche', '[data-note]', '[data-montant]', '[data-devis-fichier]', '#a-message', '[data-message-fichiers]'].forEach((sel) => { const n = $(sel); if (n) n.value = ''; });
     caseSansMail.checked = false; erreurMessage('');
     $('[data-message-label]').textContent = 'Aucun fichier sélectionné';
     $('[data-message-liste]').hidden = true; $('[data-message-compte]').hidden = true;
