@@ -2255,22 +2255,18 @@ function preuveSignature(projet: Projet): [string, string][] {
 
 // Confirmation du contrat (cahier des charges § 5 ; L221-13) : envoyée à la signature, puis par l'agence (« Renvoyer »)
 // si elle n'est pas partie. pdf : devis signé (conditions générales comprises), joint s'il fait 15 Mo au plus (un devis
-// plus lourd n'a pu être envoyé qu'avant cette limite). Particulier qui a demandé le démarrage anticipé : confirmation
-// de sa demande, la case citée mot pour mot telle qu'il l'a cochée (texte enregistré avec la signature). Aucun bloc ni
-// lien de rétractation : information et formulaire type sont dans les conditions générales du devis. Faux si l'e-mail
-// n'est pas parti.
+// plus lourd n'a pu être envoyé qu'avant cette limite). La case de démarrage anticipé n'y est plus citée (choix de
+// Simon, 29 octobre 2026 : L221-13 n'exige cette confirmation que pour un contenu numérique) ; sa preuve reste dans le
+// dossier (demarrage_anticipe_le et _texte), dans l'avis « Devis signé » de l'agence et dans les conditions générales
+// du devis joint (article 11.4). Aucun bloc ni lien de rétractation : information et formulaire type sont dans les
+// conditions générales du devis. Faux si l'e-mail n'est pas parti.
 async function mailConfirmation(projet: Projet, pdf: ArrayBuffer | null): Promise<boolean> {
-  const particulier = estParticulier(projet);
   const fichier = (projet.devis_chemin ?? "").split("/").pop() || "devis.pdf";
   const joint = !!pdf && pdf.byteLength <= MAX_DEVIS_JOINT;
-  const caseCochee = projet.demarrage_anticipe_texte || TEXTES.case;
   return await mailClient(projet, `Devis signé — dossier ${projet.id}`, "Devis signé", [
     `<h1 style="${H1}">Merci ${esc(projet.prenom)}, votre devis est signé.</h1>`,
     tableau(preuveSignature(projet)),
     p(joint ? "Cet e-mail confirme votre commande&nbsp;: votre devis signé y est joint." : "Cet e-mail confirme votre commande. Votre devis signé est disponible dans votre espace client."),
-    particulier && projet.demarrage_anticipe_le
-      ? p(`Vous avez demandé que la mission commence avant la fin du délai de rétractation, en cochant la case&nbsp;: «&nbsp;${esc(caseCochee)}&nbsp;»`)
-      : "",
     virementHtml(projet),
   ].join(""), joint && pdf ? [{ filename: fichier, content: base64(new Uint8Array(pdf)) }] : []);
 }

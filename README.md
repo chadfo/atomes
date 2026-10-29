@@ -433,8 +433,9 @@ durable), fait 15 Mo au plus.
     `infos_espace`, ni dans les e-mails. L'information sur la rétractation et le formulaire type sont dans les
     conditions générales imprimées à la fin du devis : l'e-mail « Votre devis est prêt » dit « Nos conditions
     générales figurent à la fin du devis. » ; `infos` (mode signer) renvoie `textes = { case, bouton, cgv }`, `cgv`
-    étant la phrase affichée au-dessus du bouton ; l'e-mail « Devis signé » d'un particulier confirme sa demande de
-    démarrage en citant la case (texte enregistré avec la signature), sans bloc ni lien de rétractation. Le devis,
+    étant la phrase affichée au-dessus du bouton ; l'e-mail « Devis signé » ne cite plus la case (choix de Simon du
+    29 octobre 2026 : preuve dans le dossier, `demarrage_anticipe_*`, et dans l'avis « Devis signé » de l'agence),
+    sans bloc ni lien de rétractation. Le devis,
     support durable de ces conditions, est toujours joint : 15 Mo au plus (`MAX_DEVIS_JOINT`).
 
   E-mails Resend : timeline du dossier dans chaque e-mail au client, adresse de réponse contact@ (`MAIL_AGENCE`), lien

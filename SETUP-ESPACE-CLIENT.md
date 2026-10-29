@@ -163,6 +163,21 @@ L'espace client refuse les adresses inconnues : ton compte doit être créé dep
 
 ## Mises à jour à appliquer
 
+### E-mail « Devis signé » sans rappel de la case (29 octobre 2026)
+
+L'e-mail « Devis signé » envoyé au client ne cite plus la case de démarrage anticipé (« Vous avez demandé que la
+mission commence avant la fin du délai de rétractation, en cochant la case : … »). La loi n'impose ce rappel que pour
+un contenu numérique ; la preuve de la case cochée reste dans le dossier, dans l'e-mail « Devis signé » reçu par
+l'agence et à l'article 11.4 des conditions générales imprimées à la fin du devis joint. Seule la fonction `espace`
+change : ni migration, ni site, ni fonction `demande`.
+
+1. **Edge Functions → espace → Code** : tout sélectionner, copier, et coller dans un fichier hors du dépôt (par
+   exemple sur le Bureau) : c'est le retour arrière. Puis tout remplacer par le contenu de
+   `supabase/functions/espace/index.ts` → **Deploy updates**.
+2. **Essai**, au prochain devis signé par un particulier (ou sur un dossier de test, devis à 1 €) : l'e-mail « Devis
+   signé » montre la preuve de signature, « Cet e-mail confirme votre commande », puis le virement, sans la phrase
+   sur la case ; l'e-mail « Devis signé » de l'agence garde la ligne « Démarrage anticipé ».
+
 ### Discussion (octobre 2026)
 
 Chaque dossier a désormais une **discussion**, la même dans l'espace agence et dans l'espace client, du plus ancien
@@ -300,9 +315,9 @@ Changes » avant l'étape 3. Les étapes 1 à 3 se font d'affilée, dans la mêm
       signature montre la case (texte du 22 octobre, celui de l'article 11.4 des conditions générales), puis, juste
       au-dessus du bouton, « En signant, vous acceptez nos conditions générales, jointes au devis. », et « Renoncer au
       contrat ici » en bas de page. Cocher, saisir le nom, signer : la confirmation ne propose aucun lien de
-      rétractation (seul reste celui du bas de page). L'e-mail « Devis signé » contient le devis et une phrase qui
-      cite la case cochée, sans bloc de rétractation. Puis, en bas de l'espace client, cliquer « Renoncer au contrat
-      ici » : https://atomes.studio/renoncer/ s'ouvre. Saisir ton nom, le numéro du dossier et une autre adresse que
+      rétractation (seul reste celui du bas de page). L'e-mail « Devis signé » contient le devis, sans bloc de
+      rétractation (ni rappel de la case, depuis le 29 octobre 2026). Puis, en bas de l'espace client, cliquer
+      « Renoncer au contrat ici » : https://atomes.studio/renoncer/ s'ouvre. Saisir ton nom, le numéro du dossier et une autre adresse que
       celle du dossier, « Confirmer la rétractation » : la page répond « Nous ne retrouvons pas de contrat en
       cours… », et rien n'est enregistré ni envoyé. Mettre l'adresse du dossier, et une autre adresse à toi dans
       « Autre adresse pour l'accusé de réception », puis de nouveau « Confirmer la rétractation » : la page affiche
@@ -507,7 +522,7 @@ par le formulaire du site (https://atomes.studio/renoncer/).
       s'ouvre (« En signant, vous acceptez nos conditions générales, jointes au devis. » juste au-dessus du bouton),
       cliquer « Signer et commander avec obligation de paiement » sans cocher la case : un message demande de la
       cocher. Cocher, saisir le nom, signer. L'e-mail « Devis signé » contient la preuve de signature, le devis,
-      les coordonnées et la référence du virement, et cite la case cochée. Dans la fiche du dossier, l'adresse
+      les coordonnées et la référence du virement. Dans la fiche du dossier, l'adresse
       IP de la signature doit être la tienne (la comparer avec celle qu'affiche une recherche « mon adresse IP ») ;
       sinon, le signaler : la règle qui la choisit est à ajuster.
    5. Espace agence : le dossier est en « Virement attendu ». Cliquer « Virement reçu » : e-mail « Paiement
@@ -669,8 +684,7 @@ par e-mail. Dans la fiche d'un dossier, relue seule toutes les 30 secondes et qu
   page indique « En signant, vous acceptez nos conditions générales, jointes au devis. ». Un particulier ne peut
   signer qu'après avoir coché la case qui demande le démarrage de la mission avant la fin du délai de rétractation (la
   fiche indique la date de cette demande, sous « Démarrage anticipé »). Le dossier passe alors à « Paiement » et le
-  client reçoit la confirmation du contrat : devis signé, coordonnées et référence du virement et, pour un
-  particulier, la confirmation de sa demande de démarrage, qui cite la case cochée.
+  client reçoit la confirmation du contrat : devis signé, coordonnées et référence du virement.
   Chaque envoi crée un nouveau fichier `devis-<numéro>-<AAMMJJHHMMSS>.pdf` : un devis signé n'est jamais remplacé.
   Les versions précédentes restent visibles par le client dans « Documents de l'agence » ; seule la dernière est à
   signer (le lien d'une version précédente ne fonctionne plus). Un nouvel envoi annule la signature en cours, et
@@ -744,8 +758,7 @@ par e-mail. Dans la fiche d'un dossier, relue seule toutes les 30 secondes et qu
 - **Un e-mail légal n'est pas parti** (fiche « E-mail à renvoyer ») : « Renvoyer » dans le bandeau de la fiche. Si
   l'envoi échoue encore (quota de Resend atteint pour la journée), réessayer le lendemain, ou écrire au client depuis
   ta messagerie : confirmation du contrat = devis signé en pièce jointe, date de signature, coordonnées et référence
-  du virement, et pour un particulier la confirmation de sa demande de démarrage, qui cite la case cochée (textes de
-  l'e-mail « Devis signé ») ; accusé de rétractation = nom, numéro de dossier, adresse e-mail de la demande et, s'il y
+  du virement (textes de l'e-mail « Devis signé ») ; accusé de rétractation = nom, numéro de dossier, adresse e-mail de la demande et, s'il y
   en a une, autre adresse pour l'accusé, date de signature du devis, date et heure de réception de la rétractation
   (fiche, « Devis, signature et paiement »). La mention reste dans la fiche jusqu'à un renvoi réussi par « Renvoyer ».
 - **L'e-mail d'un message au client n'est pas parti** (badge « E-mail non parti » sous le message, dossier « E-mail
@@ -790,8 +803,7 @@ par e-mail. Dans la fiche d'un dossier, relue seule toutes les 30 secondes et qu
     e-mails et sur la page de signature : la case de démarrage anticipé (texte corrigé le 22 octobre 2026, le même
     qu'à l'article 11.4 des conditions générales), et le choix de la rendre obligatoire pour signer ; le bouton
     « Signer et commander avec obligation de paiement » ; la phrase « En signant, vous acceptez nos conditions
-    générales, jointes au devis. », au-dessus du bouton ; la phrase de l'e-mail « Devis signé » qui cite la case
-    cochée ; le formulaire de rétractation du site (https://atomes.studio/renoncer/ : nom et prénom, numéro de
+    générales, jointes au devis. », au-dessus du bouton ; le formulaire de rétractation du site (https://atomes.studio/renoncer/ : nom et prénom, numéro de
     dossier, adresse e-mail de la demande, autre adresse pour l'accusé, bouton « Confirmer la rétractation », phrase
     sur le travail déjà réalisé, refus, accusé de réception), qui répond à l'obligation d'une fonction de
     rétractation en ligne pour les contrats conclus en ligne (depuis juin 2026) ;
@@ -884,7 +896,6 @@ par e-mail. Dans la fiche d'un dossier, relue seule toutes les 30 secondes et qu
   chaîne X-Forwarded-For complète quand elle contient d'autres valeurs), le navigateur, le montant et l'empreinte
   SHA-256 du PDF signé sont conservés dans le dossier et envoyés par e-mail à l'agence ; pour un particulier,
   aussi la case cochée (texte exact et date). Le client reçoit par e-mail la confirmation du contrat : le devis, la
-  date, son nom et l'empreinte, et pour un particulier la confirmation de sa demande de démarrage, qui cite la case
-  cochée. La signature porte sur la version et le montant affichés au client : si un nouveau devis est envoyé
+  date, son nom et l'empreinte (sans rappel de la case cochée : choix du 29 octobre 2026). La signature porte sur la version et le montant affichés au client : si un nouveau devis est envoyé
   entre-temps, elle est refusée, et le client doit utiliser le lien du dernier e-mail.
 - Avis clients : en suspens (pas encore de fiche Google). L'étape « Dossier clos » n'a pas encore de bouton.
