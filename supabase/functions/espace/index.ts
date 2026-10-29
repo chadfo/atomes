@@ -2289,8 +2289,8 @@ function preuveSignature(projet: Projet): [string, string][] {
 // si elle n'est pas partie. pdf : devis signé (conditions générales comprises), joint s'il fait 15 Mo au plus (un devis
 // plus lourd n'a pu être envoyé qu'avant cette limite). La case de démarrage anticipé n'y est plus citée (choix de
 // Simon, 29 octobre 2026 : L221-13 n'exige cette confirmation que pour un contenu numérique) ; sa preuve reste dans le
-// dossier (demarrage_anticipe_le et _texte), dans l'avis « Devis signé » de l'agence et dans les conditions générales
-// du devis joint (article 11.4). Aucun bloc ni lien de rétractation : information et formulaire type sont dans les
+// dossier (demarrage_anticipe_le et _texte) ; l'avis « Devis signé » de l'agence en garde une copie quand il part, et
+// les conditions générales du devis joint (article 11.4) en donnent le texte. Aucun bloc ni lien de rétractation : information et formulaire type sont dans les
 // conditions générales du devis. Faux si l'e-mail n'est pas parti.
 async function mailConfirmation(projet: Projet, pdf: ArrayBuffer | null): Promise<boolean> {
   const fichier = (projet.devis_chemin ?? "").split("/").pop() || "devis.pdf";
