@@ -519,6 +519,57 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
   .espace--tableau .tableau-docs{position:sticky;top:var(--tableau-haut);max-height:var(--tableau-hauteur);
     overflow-y:auto;margin:0 -6px;padding:0 6px;scrollbar-width:thin;scrollbar-color:rgba(var(--ink-rgb),.4) transparent;scroll-padding-block:8px}
 }
+/* ---------- Tableau de bord de l'espace agence (vue « dossier » de admin/index.html) ----------
+   Mêmes enveloppes, colonnes, seuils et panneaux que l'espace client (règles ci-dessus : admin.js pose .espace--tableau
+   sur la section quand la fiche est affichée ; le composeur porte les classes composeur-texte, composeur-pj et
+   composeur-aide). En plus : largeur du tableau (les 1040 px de l'espace agence ne valent qu'en dehors) ; erreur de la
+   page au-dessus du tableau, sans se coller sous la barre (souvent sur plusieurs lignes, noms de fichiers compris :
+   collée, elle couvrirait le haut des panneaux ; admin.js l'efface au nouvel essai réussi), défilement du focus de
+   nouveau sous la barre seule ; notice et alertes sous l'en-tête, sans marge ; coordonnées du client coupables, lignes
+   espacées (cibles de 24 px) ; étapes : date et « Passer ici » sur une ligne sous le titre, le bouton à droite, à la
+   ligne si la place manque ; « Étape actuelle » toujours sous la date, au même retrait ; aides de la discussion et du
+   composeur resserrées ; composeur : zone de dépôt sur toute la largeur, puis la case « Déjà envoyé depuis ma
+   messagerie » à côté de « Envoyer au client », le bouton qu'elle modifie (ordre visuel = ordre de tabulation : texte,
+   fichiers, case, bouton) ; boutons des bulles resserrés ; colonne étroite du devis et des documents : zones de dépôt
+   qui passent à la ligne, nom de fichier coupable. */
+@media screen and (min-width:981px){
+  .espace.agence.espace--tableau{max-width:1480px}
+  .agence.espace--tableau > [data-erreur]{position:static}
+  html:has(.agence.espace--tableau > [data-erreur]:not([hidden])){scroll-padding-top:96px}
+  .agence.espace--tableau .tableau-tete > .notice{margin-top:0}
+  .agence.espace--tableau .admin-liens{margin-top:10px;gap:10px 18px}
+  .agence.espace--tableau .admin-liens a{min-width:0;overflow-wrap:anywhere}
+  .agence.espace--tableau .admin-etapes > li{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 16px}
+  .agence.espace--tableau .admin-etapes .tl-mark{align-self:flex-start;margin-right:2px}
+  .agence.espace--tableau .admin-etapes .tl-body{flex:1 1 calc(100% - 28px);min-width:0}
+  .agence.espace--tableau .admin-etapes .tl-date{margin-left:28px}
+  .agence.espace--tableau .admin-etapes .link-more{margin-left:auto}
+  .agence.espace--tableau .admin-etapes .tl-statut{flex:1 1 calc(100% - 28px);margin-left:28px}
+  .agence.espace--tableau .discussion-bloc > .f-hint,.agence.espace--tableau .composeur > .composeur-aide{font-size:12px;line-height:1.4}
+  .agence.espace--tableau .composeur{grid-template-areas:"texte texte" "pj pj" "zone zone" "case envoi" "err err" "statut statut" "puces puces" "aide aide"}
+  .agence.espace--tableau .composeur > .case{grid-area:case;align-self:center;margin-top:4px;font-size:12.5px;line-height:1.45;text-wrap:balance}
+  .agence.espace--tableau .composeur > .form-actions{align-self:center}
+  .agence.espace--tableau .composeur > .form-actions .btn{padding:8px 14px}
+  .agence.espace--tableau .msg .form-actions{gap:8px}
+  .agence.espace--tableau .msg .form-actions .btn{padding:9px 14px}
+  .agence.espace--tableau .msg .form-actions .btn--ghost{padding:8px 14px}
+  .agence.espace--tableau .tableau-docs .dropzone{flex-wrap:wrap;row-gap:2px}
+  .agence.espace--tableau .dropzone-info{min-width:0;overflow-wrap:anywhere}
+}
+@media screen and (min-width:981px) and (min-height:620px){
+  /* Panneau plus chargé que celui du client (aide, case, aide du composeur) : resserré comme sur un écran bas, à toute
+     hauteur ; « Afficher les messages précédents » sur la ligne de l'étiquette « Discussion », à droite (hors du flux :
+     le fil garde sa place ; premier élément focalisable de la section, comme avant) */
+  .agence.espace--tableau .discussion-bloc{padding-block:14px;gap:10px}
+  .agence.espace--tableau .discussion-plus{position:absolute;top:14px;right:20px}
+  .agence.espace--tableau .composeur{padding-top:10px}
+  .agence.espace--tableau .composeur-pj > .lbl{margin-top:8px}
+  .agence.espace--tableau .composeur > .composeur-aide{margin-top:6px}
+  /* Champ qui suit le texte : il ne grandit que dans la place que laisse l'écran, sans faire défiler le panneau (fil à sa
+     hauteur minimale, 88 px ; reste du panneau le plus chargé, à vide : 351 px, à 1200 px de large avec des barres de
+     défilement classiques ; 11 px de marge), et jamais sous trois lignes (navigateurs sans field-sizing compris) */
+  .agence.espace--tableau .composeur-texte .input{min-height:92px;max-height:min(188px,calc(var(--tableau-hauteur) - 450px))}
+}
 /* ==========================================================================
    Parcours v3 : information sous l'étape en cours (espace client), page d'action (action/index.html), formulaire public
    de rétractation (renoncer/index.html) et éléments partagés avec l'espace agence (virement, pièces jointes)
@@ -662,6 +713,21 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 .admin-etapes .is-option .tl-title,.admin-etapes .is-option .tl-num{color:rgba(var(--ink-rgb),.3)}
 .admin-etapes .tl-statut{margin-top:0;padding-top:3px}
 .admin-note,.admin-form{display:flex;flex-direction:column;gap:16px}
+/* Texte sans coupure possible (lien de signature d'une notice, nom de fichier d'une erreur, adresse web d'une note) :
+   coupé n'importe où plutôt que de faire défiler la page ou une colonne en largeur */
+.agence :is(.notice,.f-err,.tl-desc){overflow-wrap:anywhere}
+/* Bouton ou champ indisponible (attribut disabled : dossier payé, « Documents prêts » sans document à valider, envoi en
+   cours) : estompé, comme un bouton aria-disabled (plus haut) */
+.agence .btn:disabled{opacity:.45;cursor:not-allowed}
+.agence .btn:disabled:hover{background:var(--ink)}
+.agence .btn--ghost:disabled:hover{background:transparent;border-color:rgba(var(--ink-rgb),.35)}
+.agence .input:disabled{opacity:.55}
+.agence .dropzone:has(input:disabled){opacity:.45;cursor:not-allowed}
+.agence .dropzone:has(input:disabled):hover{border-color:rgba(var(--ink-rgb),.3)}
+/* Contraste forcé (Windows) : la bordure d'une zone de dépôt prend la couleur du système, focus compris : contour */
+@media (forced-colors:active){
+  .agence .dropzone:has(input:focus-visible){outline:1px solid CanvasText;outline-offset:3px}
+}
 @media (max-width:760px){
   .admin-ligne{grid-template-columns:minmax(0,1fr) auto}
   .admin-type,.admin-etape{grid-column:1}

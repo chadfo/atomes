@@ -186,11 +186,12 @@ libellé français (voir `champs()`), plus `_template=table`, `_captcha=false`.
 
 GitHub Pages fait garder chaque fichier 10 minutes par les navigateurs. Quand une page change de structure et
 que son script ou la feuille de style changent avec elle, versionner leur adresse dans la page
-(`site.css?v=4`, `dossier.js?v=6`…) et augmenter le numéro à la modification suivante du même genre : sinon,
-pendant ces 10 minutes, un visiteur peut recevoir la nouvelle page avec l'ancien script. Versions en cours depuis le
-paiement de la totalité et la signature depuis l'espace client (29 octobre 2026) : `site.css?v=6` sur toutes les
-pages (contact et devis étaient restés en `?v=4` ; accueil, projets et à propos n'avaient pas de numéro),
-`dossier.js?v=8`, `admin.js?v=9`, `action.js?v=6`, `renoncer.js?v=1`, `contact.js?v=2`.
+(`site.css?v=4`, `dossier.js?v=6`…) et augmenter le numéro à la modification suivante du même genre, sans jamais
+reprendre un numéro déjà publié : sinon, pendant ces 10 minutes, un visiteur peut recevoir la nouvelle page avec
+l'ancien script. Versions en cours depuis l'espace agence en tableau de bord, le paiement de la totalité et la signature
+depuis l'espace client (29 octobre 2026) : `site.css?v=6` sur toutes les pages (contact et devis étaient restés en
+`?v=4` ; accueil, projets et à propos n'avaient pas de numéro), `dossier.js?v=8`, `admin.js?v=9`, `action.js?v=6`,
+`renoncer.js?v=1`, `contact.js?v=2` ; autres scripts sans numéro.
 Le numéro ne protège que dans ce sens : GitHub Pages ignore `?v=` et sert toujours le fichier à jour. Une ancienne
 page encore en cache qui redemande son script reçoit donc le nouveau (visiteur qui a rechargé la page peu avant la
 publication) et peut rester sur « Chargement… » jusqu'à un rechargement.
@@ -443,7 +444,8 @@ durable), fait 15 Mo au plus.
     conditions générales imprimées à la fin du devis : l'e-mail « Votre devis est prêt » dit « Nos conditions
     générales figurent à la fin du devis. » ; `infos` (mode signer) renvoie `textes = { case, bouton, cgv }`, `cgv`
     étant la phrase affichée au-dessus du bouton ; l'e-mail « Devis signé » ne cite plus la case (choix de Simon du
-    29 octobre 2026 : preuve dans le dossier, `demarrage_anticipe_*`, et dans l'avis « Devis signé » de l'agence),
+    29 octobre 2026 : preuve dans le dossier, `demarrage_anticipe_*` ; l'avis « Devis signé » de l'agence n'en est
+    qu'une copie),
     sans bloc ni lien de rétractation. Le devis,
     support durable de ces conditions, est toujours joint : 15 Mo au plus (`MAX_DEVIS_JOINT`).
 
@@ -616,6 +618,44 @@ durable), fait 15 Mo au plus.
     refusé par la page). « Renvoyer l'e-mail » réussi : le badge « E-mail non parti » quitte la bulle aussitôt. La
     fenêtre du fil se souvient de la position de tri de son premier élément : elle ne se réduit pas quand cet élément
     disparaît (message supprimé).
+  - Tableau de bord (29 octobre 2026, demande de Simon : la mise en page de l'espace client), fiche d'un dossier :
+    trois colonnes à partir de 1200 px de large (en-tête du dossier avec la notice et les alertes, Avancement et
+    Demande à gauche ; Discussion au milieu ; Devis, signature et paiement, Documents de l'agence et Pièces du client
+    à droite). De 981 à 1199 px, deux colonnes : Discussion à droite, le reste à gauche (en-tête, Avancement, devis et
+    documents, Demande). Jusqu'à 980 px, une seule, comme avant. Ordre du DOM inchangé (lecture, tabulation), dans les
+    enveloppes de l'espace client (`.tableau`, `.tableau-tete`, `.tableau-avancement`, `.tableau-docs`,
+    `.tableau-demande`) ; `montrer()` pose `.espace--tableau` sur la section pour cette vue seulement : liste,
+    connexion et refus gardent leur colonne de 1040 px. Les règles du tableau de bord de l'espace client s'appliquent
+    telles quelles (colonnes, panneaux collants de la discussion et de la colonne de droite, `--tableau-haut`, écran
+    de moins de 620 px de haut, impression), et `admin.js` reprend de `dossier.js` le fil défilant, l'accès au clavier
+    du fil et de la colonne de droite et le focus dans les panneaux (voir l'espace client, « Fil défilant ») ; son
+    `ResizeObserver` suit en plus les blocs du panneau de la discussion et de la colonne de droite, dont la hauteur
+    change avec le composeur, le devis et les erreurs, pour tenir à jour leur `tabindex` (-1 quand ils débordent :
+    Firefox en ferait sinon un arrêt de tabulation de plus). Règles et code communs aux deux espaces : les modifier
+    ensemble. Propre à l'agence (`site.css`, « Tableau de bord de l'espace agence ») : largeur de 1480 px au plus,
+    comme l'espace client (la règle `.espace.agence`, à 1040 px, l'emporterait sinon) ; erreur de la page au-dessus du
+    tableau sans se coller sous la barre (souvent sur plusieurs lignes quand elle cite des noms de fichiers : collée,
+    elle couvrirait le haut des panneaux) ; coordonnées du client coupables, sur des lignes espacées de 10 px (cibles
+    de 24 px, WCAG 2.5.8) ; étapes : le titre, puis la date et « Passer ici » à droite (à la ligne si la place
+    manque), « Étape actuelle » toujours sous la date ; composeur compact comme celui du client (classes
+    `composeur-texte`, `composeur-pj` et `composeur-aide`), zone de dépôt sur toute la largeur, puis la case « Déjà
+    envoyé depuis ma messagerie » à côté de « Envoyer au client », le bouton qu'elle modifie (ordre visuel = ordre de
+    tabulation : texte, fichiers, case, bouton) ; aides de la discussion et du composeur en 12 px ; panneau resserré à
+    toute hauteur, « Afficher les messages précédents » à droite de l'étiquette « Discussion » ; champ du message de
+    trois lignes au moins, qui suit le texte (`field-sizing`) dans la place que laisse l'écran, sans faire défiler le
+    panneau (plafond compté avec des barres de défilement classiques, Chrome et Edge sous Windows) ; boutons des
+    bulles resserrés ; zones de dépôt et noms de fichier coupables dans la colonne étroite. Une action réussie dans
+    une autre colonne (devis, « Virement reçu », documents) s'annonce dans la notice, en tête de la colonne de gauche :
+    focalisée, elle est ramenée à l'écran sous la barre de navigation (comme avant) ; un refus s'affiche sous le bloc
+    de l'action (refus du devis ou de « Virement reçu », au-dessus des boutons : le bouton qui a le focus est ramené
+    dans la colonne). Les pièces jointes des messages de l'agence restent dans le fil : côté agence, « Documents de
+    l'agence » reste la liste de `<id>/agence/` (devis et documents à valider). Fil dans la page (une colonne, écran
+    bas) : la compensation sans ancrage natif compte aussi les blocs de `.tableau-docs`. Partout dans l'espace agence,
+    une colonne comprise : notices, erreurs et note de l'étape en cours coupables n'importe où (lien de signature,
+    noms de fichiers, adresse web : jamais de défilement en largeur) ; boutons et champs `disabled` estompés comme
+    les boutons `aria-disabled` (dossier payé, « Documents prêts » sans document à valider, envoi en cours) ; contour
+    au focus des zones de dépôt en contraste forcé (Windows). Erreur « Dossier N° … » (opération finie après un
+    changement de fiche) : effacée quand la même opération réussit ensuite sur ce dossier.
   - Note pour le client : le dossier est relu juste avant l'écriture (comme le devis et « Virement reçu ») ; si son
     étape a changé ailleurs depuis l'affichage, rien n'est écrit, la saisie reste et la page annonce « L'étape du
     dossier a changé : rouvrez la fiche avant d'enregistrer la note. » (bandeau « Le dossier a changé »).

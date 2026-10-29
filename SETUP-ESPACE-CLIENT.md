@@ -165,14 +165,15 @@ L'espace client refuse les adresses inconnues : ton compte doit être créé dep
 
 ### Mises à jour du 29 octobre 2026
 
-Deux changements décidés le 29 octobre 2026, à mettre en ligne dans la même séance : la fonction `espace` et le site.
-Ni migration, ni fonction `demande`.
+Trois changements décidés le 29 octobre 2026, à mettre en ligne dans la même séance : la fonction `espace`, puis le
+site. Ni migration, ni fonction `demande`.
 
 - **E-mail « Devis signé » sans rappel de la case** : l'e-mail « Devis signé » envoyé au client ne cite plus la case
   de démarrage anticipé (« Vous avez demandé que la mission commence avant la fin du délai de rétractation, en cochant
-  la case : … »). La loi n'impose ce rappel que pour un contenu numérique ; la preuve de la case cochée reste dans le
-  dossier, dans l'e-mail « Devis signé » reçu par l'agence et à l'article 11.4 des conditions générales imprimées à la
-  fin du devis joint.
+  la case : … »). La loi n'impose ce rappel que pour un contenu numérique. La preuve de la case cochée reste dans le
+  dossier (fiche, « Démarrage anticipé », avec la date et le texte exact) ; l'e-mail « Devis signé » reçu par l'agence
+  en garde une copie quand il part, et l'article 11.4 des conditions générales, imprimées à la fin du devis joint, en
+  donne le texte.
 - **Paiement de la totalité et signature depuis l'espace client** : le client règle la totalité du devis par virement,
   après la signature (plus d'acompte). Dans l'espace agence, le champ « Libellé » disparaît : le montant saisi avec le
   devis est son prix, affiché seul partout (e-mails, page de signature, espace client, fiche du dossier). Dans l'espace
@@ -182,6 +183,12 @@ Ni migration, ni fonction `demande`.
   l'espace client dit au client que le lien a expiré et de t'écrire dans la discussion pour en recevoir un nouveau
   (renvoyer alors le devis, « En dépannage »). Le montant reste sur la page de signature, dans le devis et à l'étape
   « Paiement ».
+- **Espace agence en tableau de bord** : la fiche d'un dossier prend la mise en page de l'espace client. Sur
+  ordinateur : trois colonnes, avec l'en-tête du dossier, « Avancement » et « Demande » à gauche, « Discussion » au
+  milieu, « Devis, signature et paiement », « Documents de l'agence » et « Pièces du client » à droite. Fenêtre plus
+  étroite : deux colonnes (discussion à droite), puis une. Sur téléphone : une seule colonne, comme avant. Après une
+  action réussie (devis, virement, documents…), le message de la page s'affiche en haut de la colonne de gauche, sous
+  l'en-tête du dossier ; une erreur, sous le bloc de l'action. La liste des dossiers et la connexion ne changent pas.
 
 Fonction d'abord, site ensuite, d'affilée. L'ordre inverse marche aussi : sans la nouvelle fonction, l'espace client
 garde simplement la phrase « signez-le depuis le lien reçu » au lieu du bouton, et la nouvelle fonction ignore le
@@ -199,30 +206,44 @@ where montant_libelle is not null and montant_libelle <> 'Montant du devis' orde
 (`signe_le` vide), le renvoyer avec le prix total (devis prévoyant la totalité du prix à la commande) ; devis signé et
 non rétracté (`retracte_le` vide), noter le solde à demander hors de l'espace agence. Aucune ligne : rien à faire.
 
-1. **Edge Functions → espace → Code** : tout sélectionner, copier, et coller dans un fichier hors du dépôt (par
-   exemple sur le Bureau) : c'est le retour arrière. Puis tout remplacer par le contenu de
-   `supabase/functions/espace/index.ts` → **Deploy updates**.
-2. **Publier le site** (VS Code → Sync Changes), attendre le vert dans l'onglet Actions de GitHub, puis une dizaine de
+1. **Sauvegarder, puis remplacer la fonction `espace`** : **Edge Functions → espace → Code**, tout sélectionner,
+   copier, et coller dans un nouveau fichier hors du dépôt, par exemple sur le Bureau « espace - code du 28 octobre
+   (retour arrière).ts » (sans écraser « espace - ancien code (retour arriere).ts », la sauvegarde du 28 octobre) :
+   c'est le retour arrière. Puis tout remplacer par le contenu de `supabase/functions/espace/index.ts` → **Deploy
+   updates**. Dans les détails de la fonction, « Verify JWT » reste désactivé (§ 7, point 1).
+2. **Essai sans effet, tout de suite** : sur https://atomes.studio/renoncer/, saisir un nom, un numéro de dossier
+   inventé (par exemple 260101000000) et ton adresse e-mail, puis « Confirmer la rétractation ». La page doit répondre
+   « Nous ne retrouvons pas de contrat en cours… » : la nouvelle fonction répond, et rien n'est écrit ni envoyé.
+3. **Publier le site** (VS Code → Sync Changes), attendre le vert dans l'onglet Actions de GitHub, puis une dizaine de
    minutes. Recharger ensuite les onglets de /admin/ et /dossier/ restés ouverts : un onglet ouvert avant la
    publication garde l'ancien script.
-3. **Essais**, sur un dossier de test au profil Particulier, créé avec ton adresse personnelle (au besoin, une
-   nouvelle demande sur https://atomes.studio/devis.html) :
-   1. Espace agence, fiche du dossier : plus de champ « Libellé » sous « Montant à payer (€) ». Envoyer un devis (un
-      PDF quelconque, 1 €). La fiche affiche « Montant 1,00 € » ; l'e-mail « Votre devis est prêt » aussi, sans
-      libellé.
-   2. Dans une fenêtre privée, se connecter sur https://atomes.studio/dossier/ avec ton adresse personnelle : sous
+4. **Essais**, sur un dossier de test au profil Particulier, créé avec ton adresse personnelle (au besoin, une
+   nouvelle demande sur https://atomes.studio/devis.html) ; ils remplacent l'essai 7 de la Discussion (signature et
+   rétractation) s'il n'est pas encore fait :
+   1. Espace agence, fiche du dossier, sur ordinateur, fenêtre agrandie : les trois colonnes. La discussion remplit la
+      hauteur de la fenêtre et ne bouge pas quand la page défile ; ses messages défilent à l'intérieur, le dernier
+      visible, et « Envoyer au client » reste visible en bas. La colonne de droite reste en place elle aussi :
+      « Documents de l'agence » et « Pièces du client » sont sous le devis, et elle défile seule (molette au-dessus
+      d'elle) si elle est plus haute que la fenêtre. Fenêtre rétrécie : deux colonnes, puis une seule. Sur un écran peu
+      haut (fenêtre de moins de 620 px de haut), la discussion reste dans la page : c'est voulu. Sur ton téléphone
+      (connexion par code) : une seule colonne, dans l'ordre d'avant : « Avancement », « Discussion », le devis, les
+      documents, puis « Demande ».
+   2. Même fiche : plus de champ « Libellé » sous « Montant à payer (€) ». Envoyer un devis (un PDF quelconque, 1 €).
+      La fiche affiche « Montant 1,00 € » ; l'e-mail « Votre devis est prêt » aussi, sans libellé.
+   3. Dans une fenêtre privée, se connecter sur https://atomes.studio/dossier/ avec ton adresse personnelle : sous
       « Validation de votre devis », « Votre devis vous a été envoyé par e-mail le … » et le bouton « Lire et signer
       mon devis », sans montant. Clic droit sur ce bouton → « Copier l'adresse du lien », puis de même sur le bouton de
       l'e-mail (dans Gmail, qui garde les liens tels quels) : les deux adresses sont identiques.
-   3. Cliquer sur le bouton de l'espace client : la page de signature s'ouvre dans le même onglet, avec « À régler par
+   4. Cliquer sur le bouton de l'espace client : la page de signature s'ouvre dans le même onglet, avec « À régler par
       virement » et 1,00 €. Cocher, saisir le nom, signer. L'e-mail « Devis signé » montre la preuve de signature,
       « Cet e-mail confirme votre commande », puis le virement (« Montant 1,00 € », sans libellé), sans la phrase sur
       la case ; celui de l'agence garde la ligne « Démarrage anticipé » et montre « Montant à régler 1,00 € ».
-   4. Retour à l'espace client (recharger la page) : plus de bouton ; sous « Paiement », « À régler par virement »,
+   5. Retour à l'espace client (recharger la page) : plus de bouton ; sous « Paiement », « À régler par virement »,
       1,00 €, les coordonnées et la référence. Espace agence : « Virement reçu » demande « Montant du devis : 1,00 €,
       référence … » (l'accepter) ; l'e-mail « Paiement reçu » de l'agence montre « Montant 1,00 € ».
 
-   Si un essai échoue : noter le message affiché et l'heure, regarder **Edge Functions → espace → Logs**, puis
+   Si un essai échoue : noter le message affiché et l'heure (pour l'affichage : le navigateur et la taille de la
+   fenêtre, ou le modèle du téléphone, avec une capture d'écran), regarder **Edge Functions → espace → Logs**, puis
    prévenir Claude. Retour arrière de la fonction : recoller le code sauvegardé à l'étape 1, **Deploy updates** ; s'il
    faut revenir en arrière pour le site, Claude s'en charge.
 

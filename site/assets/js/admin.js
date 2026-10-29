@@ -8,7 +8,15 @@
 // jointes des messages comprises) et notes passent directement par Supabase (règles RLS de l'agence). Chaque opération
 // est attachée au dossier ouvert au moment du clic : changer de fiche pendant un envoi ne la détourne pas vers un autre
 // dossier. La fiche affichée est relue toutes les 30 s et au retour sur l'onglet, la liste toutes les 60 s (onglet
-// visible). Mode démo sans backend : admin/?demo
+// visible).
+// Tableau de bord (29 octobre 2026, comme l'espace client) : sur un écran d'ordinateur, la feuille de style place la
+// fiche en colonnes (en-tête, avancement et demande à gauche, discussion au milieu, devis et documents à droite) ;
+// montrer() pose .espace--tableau sur la section quand la fiche est affichée. Sur un écran assez haut, le fil de la
+// discussion défile seul dans un panneau qui remplit l'écran (« fil défilant », déduit de son overflow-y calculé) : en bas
+// à l'ouverture et après un envoi, gardé en bas ou à sa place aux mises à jour, focalisable quand il déborde. Panneaux au
+// clavier : colonne de droite et panneau de la discussion hors de la tabulation quand ils débordent, élément focalisé
+// caché sous la barre ou coupé par un bord ramené à l'écran (Firefox), bouton du devis repoussé par un refus ramené dans
+// la colonne. Erreur « Dossier N° … » effacée quand l'opération réussit ensuite. Mode démo sans backend : admin/?demo
 (() => {
   const cfg = window.ATOMES_CONFIG || {};
   const demo = new URLSearchParams(location.search).has('demo');
@@ -39,17 +47,26 @@
   const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
   const vues = {};
   $$('[data-vue]').forEach((v) => { vues[v.dataset.vue] = v; });
+  const section = $('.espace');
   // Connexion par code réussie : focus sur le titre de la première vue affichée ensuite (liste, fiche ou refus). Aucun
-  // autre événement de session ne déplace le focus (supabase-js réémet SIGNED_IN au retour sur l'onglet).
+  // autre événement de session ne déplace le focus (supabase-js réémet SIGNED_IN au retour sur l'onglet). Fiche d'un
+  // dossier : la section passe en tableau de bord (.espace--tableau, colonnes de la feuille de style).
   let titreAFocaliser = false;
   const montrer = (nom) => {
     Object.keys(vues).forEach((k) => { vues[k].hidden = k !== nom; });
+    section.classList.toggle('espace--tableau', nom === 'dossier');
     if (!titreAFocaliser || !['liste', 'dossier', 'refus'].includes(nom)) return;
     titreAFocaliser = false;
     const titre = $('h1', vues[nom]);
     if (titre) { titre.setAttribute('tabindex', '-1'); titre.focus({ preventScroll: true }); }
   };
-  const erreur = (msg) => { const e = $('[data-erreur]'); e.textContent = msg || ''; e.hidden = !msg; };
+  // Erreur de la page. Échec d'une opération sur un dossier qui n'est plus affiché (« Dossier N° … ») : noté avec son
+  // dossier et son opération (`de`), effacé quand cette opération réussit ensuite sur ce dossier (effacerErreur ; en
+  // tableau de bord, l'erreur resterait sinon au-dessus des colonnes jusqu'au rechargement, comme l'échec de
+  // téléchargement de l'espace client, dossier.js).
+  let erreurDe = '';
+  const erreur = (msg, de) => { const e = $('[data-erreur]'); e.textContent = msg || ''; e.hidden = !msg; erreurDe = msg && de ? de : ''; };
+  const effacerErreur = (de) => { if (de && erreurDe === de) erreur(''); };
   const el = (tag, cls, texte) => { const n = document.createElement(tag); if (cls) n.className = cls; if (texte !== undefined) n.textContent = texte; return n; };
   // Dates à l'heure de Paris (comme les numéros de dossier), quel que soit le fuseau de l'appareil ; « 1er » comme dans
   // les e-mails (règle premier() de la fonction « espace ») : « 1er octobre 2026 à 09:05 », « 1er oct. 2026 »
@@ -899,9 +916,12 @@
   };
 
   // ---------- Fiche d'un dossier ----------
+  // Fil dessiné de zéro (autre dossier, retour de la liste) : fil défilant placé tout en bas une fois la fiche affichée
+  // (une vue masquée n'a pas de hauteur) ; même dossier : fil mis à jour, sa position gardée (rendreDiscussion).
   let dernierOuvert = null;   // dossier de la dernière fiche ouverte : son brouillon est dans le composeur
   let aRouvrir = false;       // le dossier a changé pendant une saisie : bandeau « rouvrez la fiche »
   const ouvrir = (d, garderMessage) => {
+    const nouveauFil = filDe !== d.id;
     courant = d; affiche = d; aRouvrir = false;
     if (!garderMessage) annoncer('');
     if (dernierOuvert !== d.id) {
@@ -928,6 +948,8 @@
     $('[data-pret]').hidden = d.etape !== 'production' || !!d.retracte_le;
     etatBoutons(d);
     montrer('dossier');
+    if (nouveauFil && filDefile()) mettreEnBas();
+    accesFil();
     rafraichirDocs();
     marquerLus();
   };
@@ -940,8 +962,11 @@
   // (au lieu de annoncer() : ni focus ni défilement en tête de fiche) ; `relecture`, après un succès, relecture du seul
   // dossier (fil et bandeau, comme le rafraîchissement) au lieu de recharger() : la fiche n'est pas redessinée, une note
   // ou un devis en cours de saisie restent. Compte changé entre-temps (déconnexion) : rien n'est écrit dans la page.
+  // L'échec signalé en tête (autre fiche ouverte) est attaché au dossier et à l'action (au message ou à l'e-mail légal
+  // visé) : effacé quand la même action y réussit.
   const agir = (btn, err, nom, corps, merci, apres, id, o) => {
     const pid = id || courant.id, compte = charge;
+    const de = pid + '|' + nom + (corps && (corps.message || corps.quoi) ? '|' + (corps.message || corps.quoi) : '');
     const meme = () => !!courant && courant.id === pid;
     const dire = (m) => { if (charge !== compte || !meme()) return; if (o && o.zone) o.zone.textContent = m; else annoncer(m); };
     occuper(btn, pid);
@@ -950,6 +975,7 @@
       if (charge !== compte) { rendre(btn, pid); return j; }
       const m = typeof merci === 'function' ? merci(j) : merci;
       if (apres) apres(j);
+      effacerErreur(de);
       dire(m);
       return (o && o.relecture ? rafraichir(pid) : recharger(null, pid))
         .catch(() => dire(m + ' Actualisez la page pour voir le dossier à jour.'))
@@ -960,11 +986,14 @@
       const msg = (ex && ex.message) || ECHEC;
       if (meme()) {
         if (err) { err.textContent = msg; err.hidden = false; } else annoncer(msg);
-        if (btn && btn.isConnected && !btn.disabled) btn.focus();
-      } else erreur('Dossier N° ' + pid + ' : ' + msg);
+        if (btn && btn.isConnected && !btn.disabled) { btn.focus(); garderFocus(); }
+      } else erreur('Dossier N° ' + pid + ' : ' + msg, de);
       throw ex;
     });
   };
+  // Refus écrit au-dessus des boutons du devis (colonne de droite qui défile, en tableau de bord) : le bouton qui a le
+  // focus, repoussé vers le bas, est ramené à l'écran (rien ne bouge s'il y est encore entier)
+  const garderFocus = () => { const a = document.activeElement; if (a && a.closest && a.closest('.tableau-docs')) a.scrollIntoView({ block: 'nearest' }); };
 
   // Bandeau en tête de fiche : rétractation (dossier en cours, ou reçue après la clôture), e-mails légaux à renvoyer
   // (bouton « Renvoyer »), messages à vérifier ou dont le traitement s'est interrompu, e-mail d'un message au client non
@@ -1085,7 +1114,7 @@
       if (!frais) throw new Error('Dossier introuvable');
       if (frais.etape !== etapeAffichee) {
         remplacer(frais);
-        if (!meme()) { erreur('Dossier N° ' + id + ' : la note n’a pas pu être enregistrée.'); return; }
+        if (!meme()) { erreur('Dossier N° ' + id + ' : la note n’a pas pu être enregistrée.', id + '|note'); return; }
         courant = frais; aRouvrir = true;
         rendreAlertes(frais);
         annoncer('L’étape du dossier a changé : rouvrez la fiche avant d’enregistrer la note.');
@@ -1093,12 +1122,13 @@
       }
       return api.note(id, frais.etape, note).then(() => {
         if (charge !== compte) return;
+        effacerErreur(id + '|note');
         if (meme()) annoncer(m);
         return recharger(null, id).catch(() => { if (meme()) annoncer(m + ' Actualisez la page pour voir le dossier à jour.'); });
       });
     }).catch(() => {
       if (charge !== compte) return;
-      if (meme()) annoncer('La note n’a pas pu être enregistrée.'); else erreur('Dossier N° ' + id + ' : la note n’a pas pu être enregistrée.');
+      if (meme()) annoncer('La note n’a pas pu être enregistrée.'); else erreur('Dossier N° ' + id + ' : la note n’a pas pu être enregistrée.', id + '|note');
     }).finally(() => { btn.disabled = false; });
   });
 
@@ -1126,13 +1156,102 @@
   let toutAfficher = false;
   let premierMontre = null;      // clé de tri { date, rang, n } du premier élément montré
   const sansAncrage = !(window.CSS && CSS.supports && CSS.supports('overflow-anchor', 'auto'));   // Safari : pas d'ancrage de défilement
+  // Fil défilant (tableau de bord, écran assez haut) : le fil défile seul dans le panneau de la discussion. Déduit de son
+  // overflow-y calculé, sans seuil en double avec la feuille de style ; sinon (une colonne, écran bas), le fil est dans
+  // la page, comme avant. « En bas » : à 40 px près. Mêmes règles que l'espace client (dossier.js).
+  const listeFil = $('[data-discussion]');
+  const filDefile = () => /^(auto|scroll)$/.test(getComputedStyle(listeFil).overflowY);
+  const filEnBas = () => listeFil.scrollHeight - listeFil.scrollTop - listeFil.clientHeight <= 40;
+  let basFil = true;      // fil en bas : placé là par la page, ou laissé là par l'agence
+  let pose = -1;          // position (scrollTop) où la page a mis le fil en bas
+  let defilant = false;   // fil défilant au dernier changement de taille
+  const mettreEnBas = () => { listeFil.scrollTop = listeFil.scrollHeight; pose = listeFil.scrollTop; basFil = true; };
+  // Clavier : le fil (nom « Discussion », aria-labelledby dans le HTML) n'est focalisable que s'il défile et déborde.
+  // Focalisé quand il cesse de défiler (zoom, fenêtre rétrécie ou abaissée), il garde le focus, hors de la tabulation
+  // (tabindex -1), jusqu'à ce qu'il le perde.
+  const accesFil = () => {
+    if (filDefile() && listeFil.scrollHeight > listeFil.clientHeight) listeFil.setAttribute('tabindex', '0');
+    else if (document.activeElement === listeFil) listeFil.setAttribute('tabindex', '-1');
+    else listeFil.removeAttribute('tabindex');
+  };
+  listeFil.addEventListener('blur', () => accesFil());
+  // Colonne de droite (devis et documents ; trois colonnes) et panneau de la discussion (composeur plus haut que la place)
+  // qui défilent et débordent (écran assez haut) : hors de la tabulation (tabindex -1 ; Firefox en ferait sinon un arrêt
+  // de plus, sans nom pour la colonne) ; ils défilent au clavier depuis leurs champs et leurs boutons. Même règle que le
+  // fil s'ils ont le focus (clic dans la colonne ou le panneau).
+  const panneauDocs = $('.tableau-docs'), panneauFil = listeFil.closest('.discussion-bloc');
+  const accesPanneaux = () => [panneauDocs, panneauFil].forEach((z) => {
+    if (/^(auto|scroll)$/.test(getComputedStyle(z).overflowY) && z.scrollHeight > z.clientHeight) z.setAttribute('tabindex', '-1');
+    else if (document.activeElement !== z) z.removeAttribute('tabindex');
+  });
+  [panneauDocs, panneauFil].forEach((z) => z.addEventListener('blur', () => accesPanneaux()));
+  // Défilement du fil : l'agence quitte le bas ou y revient. Celui de la page (fil mis en bas, position notée) le laisse
+  // en bas, même compté après un changement de mise en page (polices chargées entre-temps). Dès que l'agence défile
+  // ailleurs, la position notée ne compte plus : y revenir après un ajout dessous (« Message complet », message reçu)
+  // n'est pas être en bas.
+  listeFil.addEventListener('scroll', () => {
+    basFil = filEnBas() || listeFil.scrollTop === pose;
+    if (listeFil.scrollTop !== pose) pose = -1;
+  }, { passive: true });
+  // « Message complet » ouvert : l'agence lit, la bulle qui grandit ne ramène pas le fil en bas ; refermé : le fil suit
+  // de nouveau le bas s'il y est (toggle, messageComplet).
+  listeFil.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('summary')) basFil = false; });
+  // Taille du fil, de ses éléments, des blocs du panneau de la discussion ou de la colonne de droite changée (fenêtre,
+  // passage d'une mise en page à l'autre, composeur qui grandit, polices chargées après le premier rendu, devis ou
+  // documents redessinés) : fil remis en bas s'il devient défilant ou s'il était en bas ; accès au clavier du fil, du
+  // panneau et de la colonne de droite mis à jour. Éléments du fil observés de nouveau à chaque rendu (observerFil).
+  const suivreFil = () => {
+    accesPanneaux();
+    const d = filDefile();
+    if (d && (!defilant || basFil)) mettreEnBas();
+    defilant = d;
+    accesFil();
+  };
+  const observateur = window.ResizeObserver ? new ResizeObserver(suivreFil) : null;
+  const observerFil = () => {
+    if (!observateur) return;
+    observateur.disconnect();
+    Array.from(listeFil.children).concat(Array.from(panneauFil.children), Array.from(panneauDocs.children)).forEach((x) => observateur.observe(x));
+  };
+  if (observateur) observerFil(); else window.addEventListener('resize', suivreFil);
+
+  // Panneaux collants (discussion, colonne de droite ; écran assez haut) et erreur de la page collée sous la barre
+  // (tableau de bord) : Firefox ne fait défiler ni un élément focalisé déjà en partie visible dans un panneau, ni un
+  // élément passé sous la barre de navigation (panneaux repoussés vers le haut en bas de page) ou sous l'erreur. Focus au
+  // clavier dans un panneau collant, ou n'importe où dans la fiche tant que l'erreur est collée : l'élément (zone de dépôt
+  // pour un champ de fichiers) qui n'est pas entier, contour compris, sous la barre (et l'erreur) et dans les zones qui
+  // défilent est ramené au centre, deux images plus tard, une fois le défilement natif fait (WebKit le fait parfois après
+  // la première ; Chromium et WebKit, qui le font, ne bougent pas). Rien au clic de souris (le bouton ne fuit pas sous le
+  // pointeur), ni pour un élément plus haut que la place. Même règle que l'espace client (dossier.js), erreur collée
+  // comprise (dans l'espace agence, la feuille de style ne la colle pas : rien à faire pour elle).
+  const barreNav = $('.nav');
+  const auClavier = (a) => { try { return a.matches(':focus-visible'); } catch (ex) { return true; } };
+  vues.dossier.addEventListener('focusin', (e) => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const a = e.target;
+    if (document.activeElement !== a || !auClavier(a)) return;
+    const bande = $('[data-erreur]'), collee = !bande.hidden && getComputedStyle(bande).position === 'sticky';
+    const panneau = a.closest('.discussion-bloc, .tableau-docs');
+    if (!collee && (!panneau || getComputedStyle(panneau).position !== 'sticky')) return;
+    const n = a.matches('input[type=file]') ? a.closest('.dropzone') || a : a;
+    const cs = getComputedStyle(a), o = cs.outlineStyle === 'none' ? 0 : Math.max(0, parseFloat(cs.outlineOffset) + parseFloat(cs.outlineWidth));
+    let haut = Math.max(barreNav.getBoundingClientRect().bottom, collee ? bande.getBoundingClientRect().bottom : 0), bas = window.innerHeight;
+    for (let z = n.parentElement; z && z !== vues.dossier; z = z.parentElement) {
+      if (!/^(auto|scroll)$/.test(getComputedStyle(z).overflowY) || z.scrollHeight <= z.clientHeight) continue;
+      const q = z.getBoundingClientRect();
+      haut = Math.max(haut, q.top + z.clientTop); bas = Math.min(bas, q.top + z.clientTop + z.clientHeight);
+    }
+    const b = n.getBoundingClientRect();
+    if (b.height + 2 * o > bas - haut) return;
+    if (b.top - o < haut - 0.5 || b.bottom + o > bas + 0.5) n.scrollIntoView({ block: 'center', inline: 'nearest' });
+  })));
+
   const viderFil = () => {
     toutAfficher = false; premierMontre = null;
     nouveaux.clear(); ouverts.clear(); resultats.clear(); voulues.clear();
-    $('[data-discussion]').textContent = '';
+    listeFil.textContent = '';
   };
   // Fiche quittée (liste, déconnexion) : fil, fenêtre et badges « Nouveau » oubliés
-  const quitterFiche = () => { filDe = null; viderFil(); };
+  const quitterFiche = () => { filDe = null; viderFil(); accesFil(); };
 
   const adresse = (s) => { const x = String(s || '').match(/<([^>]+)>/); return (x ? x[1] : String(s || '')).trim().toLowerCase(); };
   const RESULTATS = {
@@ -1170,7 +1289,7 @@
     incomplet(m), envoiRate(m), envoiEnCours(m), deLAgence(m) ? '' : [d.email, d.prenom, d.nom]]);
 
   const rendreDiscussion = (d) => {
-    const ol = $('[data-discussion]');
+    const ol = listeFil;
     const premierDessin = filDe !== d.id;
     if (premierDessin) { filDe = d.id; viderFil(); }
     (d.messages || []).forEach((m) => { if (nonLu(m)) nouveaux.add(m.id); });
@@ -1189,15 +1308,23 @@
     voulues.clear();
     montres.forEach((x) => { x.sig = x.message ? empreinte(d, x.message) : JSON.stringify([x.jalon.type, x.jalon.le]); voulues.set(x.cle, x.sig); });
     const focus = document.activeElement;
-    // Repère de défilement (navigateurs sans ancrage natif : Safari), choisi avant les ajouts, comme dans l'espace client :
-    // le champ qui a le focus s'il est à l'écran, sinon le premier élément visible parmi les éléments du fil qui restent en
-    // place à ce rendu (inchangés, ou qui contiennent le focus), le composeur et les blocs qui suivent la discussion ;
-    // remis à sa place après les ajouts (window.scrollBy). Premier dessin de la fiche : rien à compenser.
+    // Fil défilant en bas avant la mise à jour : il y reste (nouveau message visible). Sinon, sans ancrage natif (Safari),
+    // du contenu ajouté au-dessus de la zone visible ferait bouger le fil ou la page : repère choisi avant les ajouts,
+    // comme dans l'espace client, puis remis à sa place. Fil défilant : le premier élément visible dans le fil parmi ceux
+    // qui restent en place à ce rendu (inchangés, ou qui contiennent le focus), compensé par le scrollTop du fil. Fil dans
+    // la page : le champ qui a le focus s'il est à l'écran, sinon le premier élément visible parmi ces éléments du fil, le
+    // composeur et les blocs qui suivent la discussion (devis et documents, dans .tableau-docs, et Demande), compensé par
+    // window.scrollBy. Premier dessin de la fiche : rien à compenser (fil défilant mis en bas par ouvrir()).
+    const defile = !premierDessin && filDefile();
+    const bas = defile && filEnBas();
+    const garde = (li) => li.contains(focus) || (voulues.has(li.dataset.id) && dessins.get(li) === voulues.get(li.dataset.id));
     const aLEcran = (n) => { const r = n.getBoundingClientRect(); return r.height > 0 && r.bottom > 0 && r.top < window.innerHeight; };
-    const repere = !sansAncrage || premierDessin || window.scrollY <= 0 ? null
-      : focus && /^(TEXTAREA|INPUT)$/.test(focus.tagName) && aLEcran(focus) ? focus
-        : Array.from(ol.children).filter((li) => li.contains(focus) || (voulues.has(li.dataset.id) && dessins.get(li) === voulues.get(li.dataset.id)))
-          .concat($$('.composeur, .discussion-bloc ~ .bloc', vues.dossier)).find(aLEcran) || null;
+    const dansLeFil = (li) => { const r = ol.getBoundingClientRect(), b = li.getBoundingClientRect(); return b.height > 0 && b.bottom > r.top && b.top < r.bottom; };
+    const repere = !sansAncrage || premierDessin || bas ? null
+      : defile ? Array.from(ol.children).filter(garde).find(dansLeFil) || null
+        : window.scrollY <= 0 ? null
+          : focus && /^(TEXTAREA|INPUT)$/.test(focus.tagName) && aLEcran(focus) ? focus
+            : Array.from(ol.children).filter(garde).concat($$('.composeur, .tableau-docs > .bloc, .discussion-bloc ~ .bloc', vues.dossier)).find(aLEcran) || null;
     const haut = repere ? repere.getBoundingClientRect().top : 0;
     const actuels = new Map(Array.from(ol.children).map((li) => [li.dataset.id, li]));
     const gardes = new Set();   // éléments disparus qui ont le focus : retirés au tour suivant
@@ -1215,7 +1342,13 @@
       if (li === pos) { pos = pos.nextElementSibling; return; }
       ol.insertBefore(li, pos);
     });
-    if (repere && repere.isConnected) { const ecart = repere.getBoundingClientRect().top - haut; if (Math.abs(ecart) >= 1) window.scrollBy(0, ecart); }
+    if (bas) mettreEnBas();
+    else if (repere && repere.isConnected) {
+      const ecart = repere.getBoundingClientRect().top - haut;
+      if (Math.abs(ecart) >= 1) { if (defile) ol.scrollTop += ecart; else window.scrollBy(0, ecart); }
+    }
+    accesFil();
+    observerFil();
   };
   const construire = (d, x) => {
     const li = x.message ? construireMessage(d, x.message) : construireJalon(x.jalon);
@@ -1311,7 +1444,8 @@
   };
 
   // « Message complet » d'un e-mail du client (citation de nos e-mails comprise) : texte intégral lu à la première
-  // ouverture seulement, gardé en mémoire ; ouvert, il le reste quand le fil est redessiné.
+  // ouverture seulement, gardé en mémoire ; ouvert, il le reste quand le fil est redessiné. Refermé : le fil défilant suit
+  // de nouveau le bas s'il y est.
   const lectures = new Map();   // message → lecture du texte intégral en cours
   const messageComplet = (m) => {
     const det = el('details', 'msg-complet');
@@ -1320,7 +1454,7 @@
     det.appendChild(corps);
     const montrerTexte = (t) => { corps.textContent = String(t || '').trim() || String(m.texte || '').trim() || 'Message sans texte'; };
     det.addEventListener('toggle', () => {
-      if (!det.open) { ouverts.delete(m.id); return; }
+      if (!det.open) { ouverts.delete(m.id); basFil = filEnBas(); return; }
       ouverts.add(m.id);
       if (typeof m.texte_complet === 'string') return montrerTexte(m.texte_complet);   // lecture d'avant la migration 0006
       if (complets.has(m.id)) return montrerTexte(complets.get(m.id));
@@ -1405,7 +1539,9 @@
         if (charge !== compte) return;   // déconnexion entre-temps : rien n'est écrit dans la page
         enCours.delete(m.id);
         resultats.set(m.id, r.texte);
-        if (!courant || courant.id !== pid) { if (!r.parti) erreur('Dossier N° ' + pid + ' : ' + r.texte); return; }
+        const de = pid + '|renvoyer_message|' + m.id;
+        if (r.parti) effacerErreur(de);
+        if (!courant || courant.id !== pid) { if (!r.parti) erreur('Dossier N° ' + pid + ' : ' + r.texte, de); return; }
         const li = bulle(m.id), b = li && $('[data-renvoi]', li), s = li && $('[data-statut]', li), badge = li && $('[data-badge-envoi]', li);
         if (b) { b.textContent = 'Renvoyer l’e-mail'; if (!r.parti) b.removeAttribute('aria-disabled'); }
         if (r.parti && badge) badge.remove();   // e-mail parti : la bulle ne dit plus « E-mail non parti » (le bouton garde le focus)
@@ -1690,7 +1826,11 @@
       if (dernierOuvert === pid) remplirComposeur(pid);
       if (j.deja && depots.length) nettoyer(pid, depots);
     }, pid, { zone: statutMessage, relecture: true })
-      .then(() => { if (charge === compte && meme()) champMessage.focus(); }, (ex) => {
+      .then(() => {
+        if (charge !== compte || !meme()) return;
+        champMessage.focus();
+        if (filDefile()) mettreEnBas();   // fil défilant : tout en bas, message envoyé visible
+      }, (ex) => {
         if (charge !== compte) return;   // déconnexion entre-temps : brouillons déjà oubliés
         // Refus explicite (4xx, ou 503) : rien n'est enregistré, les pièces déposées sont supprimées (redéposées au
         // prochain essai) ; 409 (clé déjà prise par un autre message) : nouvelle clé au prochain essai. Autre erreur
@@ -1706,7 +1846,7 @@
       rendre(btn, pid);
       if (charge !== compte) return;   // déconnexion entre-temps : rien n'est écrit dans la page
       const msg = (ex && ex.message) || ECHEC;
-      if (meme()) { erreurMessage(msg); if (!btn.disabled) btn.focus(); } else erreur('Dossier N° ' + pid + ' : ' + msg);
+      if (meme()) { erreurMessage(msg); if (!btn.disabled) btn.focus(); } else erreur('Dossier N° ' + pid + ' : ' + msg, pid + '|message_agence');
     });
   });
 
@@ -1766,7 +1906,7 @@
     const err = $('[data-err-devis]');
     const f = $('[data-devis-fichier]').files && $('[data-devis-fichier]').files[0];
     const montant = $('[data-montant]').value;
-    const dire = (m) => { err.textContent = m; err.hidden = false; };
+    const dire = (m) => { err.textContent = m; err.hidden = false; garderFocus(); };
     if (!f) return dire('Choisissez le devis au format PDF.');
     if (!/\.pdf$/i.test(f.name)) return dire('Le devis doit être un fichier PDF.');
     if (f.size > MAX_DEVIS) return dire('Devis trop lourd (15 Mo au plus) : il doit toujours être joint à l’e-mail du client. Allégez le PDF, puis envoyez-le de nouveau.');
@@ -1809,8 +1949,8 @@
       liberer();
       if (charge !== compte) return;   // déconnexion entre-temps : rien n'est écrit dans la page
       const msg = (ex && ex.message) || ECHEC;
-      if (meme()) { dire(/exists|duplicate/i.test(msg) ? 'Un fichier du même nom vient d’être déposé : réessayez.' : msg); if (!btn.disabled) btn.focus(); }
-      else erreur('Dossier N° ' + id + ' : devis non envoyé (' + msg + ').');
+      if (meme()) { dire(/exists|duplicate/i.test(msg) ? 'Un fichier du même nom vient d’être déposé : réessayez.' : msg); if (!btn.disabled) { btn.focus(); garderFocus(); } }
+      else erreur('Dossier N° ' + id + ' : devis non envoyé (' + msg + ').', id + '|devis');
     });
   });
 
@@ -1831,7 +1971,7 @@
     if (!window.confirm('Virement reçu pour le dossier N° ' + id + ' ?\nMontant du devis : ' + euros(d.montant_cents) + ', référence ' + id + '.\n'
       + 'Le client recevra un e-mail « Paiement reçu » et le dossier passera à la production de ses documents.' + attention)) return;
     occuper(btn, id); err.hidden = true;
-    const dire = (m) => { if (charge !== compte) return; if (meme()) { err.textContent = m; err.hidden = false; } else erreur('Dossier N° ' + id + ' : ' + m); };
+    const dire = (m) => { if (charge !== compte) return; if (meme()) { err.textContent = m; err.hidden = false; garderFocus(); } else erreur('Dossier N° ' + id + ' : ' + m, id + '|paye'); };
     changementEtape(id, '[data-btn-paye]', () => api.relire(id).then((frais) => {
       if (charge !== compte) { rendre(btn, id); return; }
       if (!frais) throw new Error('Dossier introuvable : actualisez la page.');
@@ -1851,7 +1991,7 @@
       rendre(btn, id);
       if (charge !== compte) return;
       dire((ex && ex.message) || ECHEC);
-      if (meme() && !btn.hidden && !btn.disabled) btn.focus();
+      if (meme() && !btn.hidden && !btn.disabled) { btn.focus(); garderFocus(); }
     }));
   });
 
@@ -1872,6 +2012,7 @@
       li.appendChild(a);
       ul.appendChild(li);
     });
+    accesPanneaux();
   };
   const rafraichirDocs = () => {
     if (!courant) return;
@@ -1899,7 +2040,8 @@
     fichiers.reduce((p, f) => p.then(() => api.deposer(id + '/agence/' + nomSur(f.name), f, false).catch((ex) => { ko.push(f.name + (/exists|duplicate/i.test(String(ex && ex.message)) ? ' (un fichier du même nom existe déjà)' : '')); })), Promise.resolve())
       .then(() => {
         if (charge !== compte) return;   // déconnexion entre-temps : rien n'est écrit dans la page
-        if (!meme()) { if (ko.length) erreur('Dossier N° ' + id + ' — non déposé : ' + ko.join(', ')); return; }
+        if (!ko.length) effacerErreur(id + '|depot');
+        if (!meme()) { if (ko.length) erreur('Dossier N° ' + id + ' — non déposé : ' + ko.join(', '), id + '|depot'); return; }
         info.textContent = 'Visibles par le client dans son espace';
         if (ko.length) { err.textContent = 'Non déposé : ' + ko.join(', '); err.hidden = false; }
         else annoncer(fichiers.length > 1 ? fichiers.length + ' documents déposés : le client les voit dans son espace.' : 'Document déposé : le client le voit dans son espace.');
