@@ -163,6 +163,15 @@ L'espace client refuse les adresses inconnues : ton compte doit être créé dep
 
 ## Mises à jour à appliquer
 
+### Vitrine seule (11 décembre 2026)
+
+Le site publié ne comprend plus que la vitrine (README, « Vitrine seule ») : l'espace client, l'espace agence, la
+page d'action et le formulaire de rétractation ne sont plus en ligne, et le formulaire de devis envoie par e-mail
+seul (aucun dossier créé). Les mises à jour ci-dessous restent valables pour le développement en local (`npx serve
+site`, pages locales sur les fonctions déployées) : la fonction `espace` est à redéployer, le site n'est plus à
+publier pour l'espace. À la remise en ligne de l'espace, reprendre ces étapes dans l'ordre, puis la fin de « Vitrine
+seule » du README.
+
 ### Mises à jour du 29 octobre 2026
 
 Trois changements décidés le 29 octobre 2026, à mettre en ligne dans la même séance : la fonction `espace`, puis le

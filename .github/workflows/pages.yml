@@ -29,6 +29,25 @@ jobs:
         uses: actions/configure-pages@v5
         with:
           enablement: true
+      # Vitrine seule, depuis le 11 décembre 2026 (décision de Simon) : le site publié ne comprend que la vitrine
+      # (accueil, projets, à propos, contact, devis). L'espace client, l'espace agence, la page d'action et le
+      # formulaire de rétractation restent dans le dépôt pour être développés en local (npx serve site), mais sont
+      # retirés de la copie mise en ligne ; le formulaire de devis envoie par FormSubmit seul (apiUrl vidé : aucun
+      # dossier créé, aucun e-mail automatique). Pour remettre l'espace en ligne : supprimer cette étape et suivre
+      # README.md, « Vitrine seule ». Toute vérification qui échoue arrête la publication.
+      - name: Vitrine seule (espace client et espace agence non publiés)
+        run: |
+          cd site
+          rm -r dossier admin action renoncer
+          rm assets/js/dossier.js assets/js/admin.js assets/js/action.js assets/js/renoncer.js
+          sed -i "s#^\(\s*apiUrl:\s*\)'[^']*',#\1'',#" assets/js/config.js
+          if ! grep -q "^\s*apiUrl: '',$" assets/js/config.js; then
+            echo "config.js : apiUrl n'a pas été vidé" >&2; exit 1
+          fi
+          if grep -l 'ESPACE CLIENT' ./*.html; then
+            echo "Un pied de page mentionne encore l'espace client" >&2; exit 1
+          fi
+          echo "Vitrine seule : espace retiré, devis par FormSubmit seul"
       - name: Empaqueter le dossier site/
         uses: actions/upload-pages-artifact@v3
         with:

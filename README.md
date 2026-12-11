@@ -37,6 +37,10 @@ CLAUDE.md                  Instructions projet pour Claude Code
 SETUP-ESPACE-CLIENT.md     Mise en place et usage de l'espace client et de l'espace agence
 ```
 
+Depuis le 11 décembre 2026, le site publié est la **vitrine seule** : `dossier/`, `admin/`, `action/`, `renoncer/` et
+leurs scripts restent dans le dépôt (développement en local) mais ne sont pas mis en ligne, et le formulaire de devis
+envoie par e-mail seul. Voir « Vitrine seule », plus bas.
+
 ## Travailler en local
 
 ```
@@ -179,7 +183,8 @@ Les règles de cohérence vivent dans `devis.js` : `BIENS_PAR_TYPE` est dupliqu�
 **Envoi** : si `config.js` est rempli, la fonction `demande` (dossier + espace client + e-mails), FormSubmit en
 secours ; sinon FormSubmit seul (`POST https://formsubmit.co/ajax/contact@atomes.studio`, ou formulaire
 multipart natif avec `_next = devis.html?envoye=1` s'il y a des pièces jointes). Champs envoyés sous leur
-libellé français (voir `champs()`), plus `_template=table`, `_captcha=false`.
+libellé français (voir `champs()`), plus `_template=table`, `_captcha=false`. Sur le site publié, `apiUrl` est vidé
+au déploiement depuis le 11 décembre 2026 (voir « Vitrine seule ») : FormSubmit seul, aucun dossier créé.
 **Objet du mail** : `Nouveau projet — <Type> · <1er document> · <Commune> (<Nom>)`, format contractuel.
 
 ## Cache des navigateurs
@@ -204,6 +209,29 @@ Pages → Source : « GitHub Actions »). Pour publier une modification : dans V
 écrire un message, « Commit », puis « Sync Changes » ; la mise en ligne prend une à deux minutes (onglet
 Actions du dépôt). Garder dans `site/` : `.nojekyll`, `CNAME` (contient `atomes.studio`), `robots.txt`,
 `sitemap.xml`, `favicon.png`, l'image OG `a5ce3393-….png`, et les balises meta / OG de chaque page.
+
+## Vitrine seule (depuis le 11 décembre 2026)
+
+Décision de Simon, le site allant être consulté par beaucoup de monde avant que l'espace client soit prêt : le site
+publié ne comprend que la vitrine (accueil, projets, à propos, contact, devis). L'espace client, l'espace agence, la
+page d'action et le formulaire de rétractation restent dans le dépôt et se développent en local (`npx serve site`,
+`config.js` complet), sans être mis en ligne.
+
+Ce qui le fait :
+- l'étape « Vitrine seule » de `.github/workflows/pages.yml`, au déploiement : supprime `dossier/`, `admin/`,
+  `action/`, `renoncer/` et `assets/js/{dossier,admin,action,renoncer}.js` de la copie publiée, vide `apiUrl` dans
+  `assets/js/config.js` (le formulaire de devis envoie alors par FormSubmit seul : aucun dossier créé, aucun e-mail
+  automatique, aucun texte sur l'espace client affiché) et échoue si un pied de page mentionne encore l'espace client ;
+- dans le dépôt : lien « ESPACE CLIENT → » retiré du pied de page des cinq pages, phrase de la page Contact
+  raccourcie (« … il nous permet de bien comprendre votre projet. »).
+
+Rien ne change côté Supabase (fonctions `demande` et `espace` déployées, inutilisées sans nouveau dossier) ni pour le
+moteur de l'agence. Les adresses /dossier/, /admin/, /action/ et /renoncer/ répondent 404 en ligne.
+
+Pour remettre l'espace en ligne : supprimer l'étape du workflow, remettre dans les cinq pieds de page
+`<br><a href="dossier/">ESPACE CLIENT <span aria-hidden="true">→</span></a>` après la ligne « SIMON CHARLES — … »,
+et rendre à la page Contact sa phrase (« …, et vous suivez ensuite votre dossier dans votre espace client. ») ; puis
+les mises à jour en attente de SETUP-ESPACE-CLIENT.md.
 
 ## Espace client et espace agence (parcours v3, discussion)
 

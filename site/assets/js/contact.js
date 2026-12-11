@@ -1,6 +1,6 @@
 // Page Contact — prise de contact simple, distincte des demandes de devis.
 // D'abord une question : la demande concerne-t-elle un devis ? Oui → lien vers la page Devis (formulaire en huit
-// écrans, dossier et espace client). Non → coordonnées et message, envoyés par FormSubmit à contact@atomes.studio,
+// écrans). Non → coordonnées et message, envoyés par FormSubmit à contact@atomes.studio,
 // sans dossier. Objet du mail : `Nouveau message — Prénom Nom`, ou `Nouveau message — Société (Prénom Nom)` ;
 // à garder distinct de l'objet des devis (`Nouveau projet — …`).
 (() => {
