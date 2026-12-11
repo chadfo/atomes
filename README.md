@@ -77,7 +77,7 @@ Il n'y a rien à installer ni à compiler : on édite les fichiers de `site/` et
 |---|---|---|
 | index.html | Hero plein écran, 4 blocs « philosophie » (image à gauche, 300 px min), CTA | hero, philo-01…04 |
 | projets.html | 7 projets en accordéon (un seul ouvert : 35vw, 78vh sous 640 px ; fermé : 400 px), flèches + compteur | proj-0N (+ -a…-d) |
-| a-propos.html | Portrait + texte, formation, signature | portrait, signature |
+| a-propos.html | Texte seul (portrait retiré le 11 décembre 2026), formation, signature | signature |
 | contact.html | Question « devis ? » puis message simple | philo-02 |
 | devis.html | Formulaire de devis en huit écrans | contact-photo |
 
@@ -104,7 +104,8 @@ icône), fond `#171512`.
   focus `.75`, padding 13 × 14 px, 15 px Archivo.
 - **Mise en page image/texte** : image absolue 50 % gauche + dégradé
   `linear-gradient(270deg,#171512 0%,rgba(23,21,18,.55) 30%,transparent 65%)`, texte à droite
-  `width:min(680px,58%)` (À propos, Contact, Devis) ou `min(620px,58%)` (Accueil, Projets).
+  `width:min(680px,58%)` (Contact, Devis) ou `min(620px,58%)` (Accueil, Projets). À propos : texte seul
+  (`.bio-txt`, 680 px de contenu, mêmes marges), sans portrait depuis le 11 décembre 2026.
 - **Espacements** : padding horizontal des pages `clamp(20px,5vw,48px)` ; nav padding 24 px ; gaps de
   formulaire 22 px.
 
